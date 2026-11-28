@@ -1,6 +1,6 @@
-# Proxmox LXC Setup Guide (Spoolman & K1C CFS-C Mobile App)
+# Proxmox LXC Setup Guide (Spoolman & CFS-C Mobile App)
 
-Running **Spoolman** and the **K1C CFS-C Mobile App** inside a lightweight **Proxmox LXC container** keeps both services available 24/7 on your local network without needing a Windows/Mac PC running—and gives the Expo Go mobile app a direct bridged LAN IP so no cloud tunnel or Expo account is required.
+Running **Spoolman** and the **CFS-C Mobile App** inside a lightweight **Proxmox LXC container** keeps both services available 24/7 on your local network without needing a Windows/Mac PC running—and gives the Expo Go mobile app a direct bridged LAN IP so no cloud tunnel or Expo account is required.
 
 ---
 
@@ -53,7 +53,7 @@ Running **Spoolman** and the **K1C CFS-C Mobile App** inside a lightweight **Pro
 
 ---
 
-## 3. Install & Autostart the K1C CFS-C Mobile App (`app/`)
+## 3. Install & Autostart the CFS-C Mobile App (`app/`)
 
 1. **Install Node.js (v20 LTS):**
    ```bash
@@ -70,7 +70,7 @@ Running **Spoolman** and the **K1C CFS-C Mobile App** inside a lightweight **Pro
    ```bash
    cat << 'SERVICE' > /etc/systemd/system/k1c-cfs-app.service
    [Unit]
-   Description=K1C CFS-C Mobile App Expo Server
+   Description=CFS-C Mobile App Expo Server
    After=network-online.target
    Wants=network-online.target
 
