@@ -2380,10 +2380,15 @@ if (!window.__cfsHttpStartInterceptor) {
         banner.onclick = function () { window.open(baseUrl + "/", "_blank"); };
         root.insertBefore(banner, root.children[1] || root.firstChild);
       }
-      var lang = (navigator.language || "en").slice(0,2).toLowerCase();
+      var lang = "en";
       try {
         var dbR = await fetch("/server/database/item?namespace=mainsail&key=general").then(function(r){ return r.ok ? r.json() : null; });
-        var loc = dbR && dbR.result && dbR.result.value && (dbR.result.value.locale || (dbR.result.value.uiSettings && dbR.result.value.uiSettings.general && dbR.result.value.uiSettings.general.locale));
+        var v = dbR && dbR.result && dbR.result.value;
+        var loc = v && (v.locale || (v.uiSettings && v.uiSettings.general && v.uiSettings.general.locale));
+        if (!loc) {
+          var dbU = await fetch("/server/database/item?namespace=mainsail&key=uiSettings").then(function(r){ return r.ok ? r.json() : null; });
+          loc = dbU && dbU.result && dbU.result.value && dbU.result.value.general && dbU.result.value.general.locale;
+        }
         if (loc) lang = String(loc).slice(0,2).toLowerCase();
       } catch (e) {}
       var smT = ({
