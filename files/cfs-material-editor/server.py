@@ -818,7 +818,7 @@ def _auto_match_spool_for_slot(sl, spools):
         return None
     sl_id = str(sl.get("id") or sl.get("material_id") or "").strip()
     sl_type = _re.sub(r"[^A-Z0-9]", "", str(sl.get("type") or "").upper())
-    sl_col = _cfs_color_to_hex(sl.get("color") or "")
+    sl_col = _cfs_color_to_hex("" if sl.get("color") is None else sl.get("color"))
     # 1. Treffer über Lot-Nr / Kommentar mit Creality-Material-ID (z.B. 90001) + Farbe
     if sl_id:
         for sp in spools:
