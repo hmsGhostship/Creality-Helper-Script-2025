@@ -2380,24 +2380,8 @@ if (!window.__cfsHttpStartInterceptor) {
         banner.onclick = function () { window.open(baseUrl + "/", "_blank"); };
         root.insertBefore(banner, root.children[1] || root.firstChild);
       }
-      var lang = "en";
-      try {
-        var dbR = await fetch("/server/database/item?namespace=mainsail&key=general").then(function(r){ return r.ok ? r.json() : null; });
-        var v = dbR && dbR.result && dbR.result.value;
-        var loc = v && (v.locale || (v.uiSettings && v.uiSettings.general && v.uiSettings.general.locale));
-        if (!loc) {
-          var dbU = await fetch("/server/database/item?namespace=mainsail&key=uiSettings").then(function(r){ return r.ok ? r.json() : null; });
-          loc = dbU && dbU.result && dbU.result.value && dbU.result.value.general && dbU.result.value.general.locale;
-        }
-        if (loc) lang = String(loc).slice(0,2).toLowerCase();
-      } catch (e) {}
-      var smT = ({
-        de: { on: "Spoolman verbunden", sync: "Synchronisiere {mm} mm Puffer...", off: "Spoolman offline", buf: "Verbrauch wird lokal gepuffert", inbuf: "{mm} mm im Puffer", slots: "Slots ↔ Spulen ↗", chk: "Prüfen ↗" },
-        fr: { on: "Spoolman connecté", sync: "Synchronisation {mm} mm...", off: "Spoolman hors ligne", buf: "Consommation en tampon", inbuf: "{mm} mm en tampon", slots: "Slots ↔ Bobines ↗", chk: "Vérifier ↗" },
-        es: { on: "Spoolman conectado", sync: "Sincronizando {mm} mm...", off: "Spoolman sin conexión", buf: "Consumo en búfer", inbuf: "{mm} mm en búfer", slots: "Ranuras ↔ Bobinas ↗", chk: "Revisar ↗" },
-        it: { on: "Spoolman connesso", sync: "Sincronizzazione {mm} mm...", off: "Spoolman offline", buf: "Consumo in buffer", inbuf: "{mm} mm nel buffer", slots: "Slot ↔ Bobine ↗", chk: "Verifica ↗" },
-        nl: { on: "Spoolman verbonden", sync: "Synchroniseren {mm} mm...", off: "Spoolman offline", buf: "Verbruik gebufferd", inbuf: "{mm} mm in buffer", slots: "Slots ↔ Spoelen ↗", chk: "Controleren ↗" }
-      })[lang] || { on: "Spoolman connected", sync: "Syncing {mm} mm buffer...", off: "Spoolman offline", buf: "Usage buffered locally", inbuf: "{mm} mm buffered", slots: "Slots ↔ Spools ↗", chk: "Check ↗" };
+      var tr = function(k, fb){ return (window.__k1cI18n && __k1cI18n.t(k) !== k) ? __k1cI18n.t(k) : fb; };
+      var smT = { on: tr("sm_connected","Spoolman connected"), off: tr("sm_offline","Spoolman offline"), buf: tr("sm_buf","Usage buffered locally"), inbuf: tr("sm_inbuf","{mm} mm buffered"), sync: tr("sm_sync","Syncing {mm} mm buffer..."), slots: tr("sm_slots","Slots ↔ Spools ↗"), chk: tr("sm_check","Check ↗") };
       if (stRes && stRes.online) {
         banner.style.display = "flex"; banner.style.background = "rgba(22, 101, 52, 0.22)"; banner.style.border = "1px solid rgba(34, 197, 94, 0.45)"; banner.style.color = "#86efac";
         banner.innerHTML = '<span><b style="color:#22c55e">●</b> ' + smT.on + ' (' + host + ')' + (qMm > 0 ? ' · ' + smT.sync.replace("{mm}", Math.round(qMm)) : '') + '</span><span style="opacity:.85;font-size:11px">' + smT.slots + '</span>';
