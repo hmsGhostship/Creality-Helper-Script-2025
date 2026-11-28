@@ -2352,3 +2352,49 @@ if (!window.__cfsHttpStartInterceptor) {
     });
   }
 })();
+
+// Live Spoolman connection status & offline buffer banner inside Mainsail CFS-C panel
+(function () {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  var baseUrl = "http://" + window.location.hostname + ":8088";
+  async function updateMainsailSpoolmanBanner() {
+    try {
+      var matRes = await fetch(baseUrl + "/api/materials").then(function (r) { return r.json(); });
+      var cfg = (matRes && matRes.settings) || {};
+      var host = String(cfg.spoolman_host || "").trim();
+      var root = document.querySelector("#k1c-cfs-card, .k1c-cfs-panel, [data-k1c-cfs]") || Array.from(document.querySelectorAll(".v-card")).find(function (c) { return /CFS-C|1A|1B/.test(c.textContent || ""); });
+      var banner = document.getElementById("k1c-sm-banner");
+      if (!host) {
+        if (banner) banner.style.display = "none";
+        return;
+      }
+      var stRes = await fetch(baseUrl + "/api/spoolman_status", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
+      var slRes = await fetch(baseUrl + "/api/spoolman_slots", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
+      var q = (slRes && slRes.queued) || {};
+      var qMm = Object.keys(q).reduce(function (a, k) { return a + (Number(q[k]) || 0); }, 0);
+      if (!root) return;
+      if (!banner) {
+        banner = document.createElement("div");
+        banner.id = "k1c-sm-banner";
+        banner.style.cssText = "margin:6px 12px 2px 12px;padding:6px 10px;border-radius:6px;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer";
+        banner.onclick = function () { window.open(baseUrl + "/", "_blank"); };
+        root.insertBefore(banner, root.children[1] || root.firstChild);
+      }
+      if (stRes && stRes.online) {
+        banner.style.display = "flex";
+        banner.style.background = "rgba(22, 101, 52, 0.22)";
+        banner.style.border = "1px solid rgba(34, 197, 94, 0.45)";
+        banner.style.color = "#86efac";
+        banner.innerHTML = '<span><b style="color:#22c55e">●</b> Spoolman verbunden (' + host + ')' + (qMm > 0 ? ' · Synchronisiere ' + Math.round(qMm) + ' mm Puffer...' : '') + '</span><span style="opacity:.85;font-size:11px">Slots ↔ Spools ↗</span>';
+      } else {
+        banner.style.display = "flex";
+        banner.style.background = "rgba(153, 27, 27, 0.30)";
+        banner.style.border = "1px solid rgba(239, 68, 68, 0.65)";
+        banner.style.color = "#fca5a5";
+        banner.innerHTML = '<span><b>⚠ Spoolman offline</b> (' + host + ') – Verbrauch wird lokal gepuffert' + (qMm > 0 ? ' (<b>' + Math.round(qMm) + ' mm</b> im Puffer)' : '') + '</span><span style="opacity:.85;font-size:11px">Prüfen ↗</span>';
+      }
+    } catch (e) {}
+  }
+  setTimeout(updateMainsailSpoolmanBanner, 2500);
+  setInterval(updateMainsailSpoolmanBanner, 15000);
+})();

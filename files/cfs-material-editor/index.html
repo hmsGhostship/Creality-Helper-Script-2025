@@ -456,5 +456,42 @@ async function saveSpoolmanSlots(){
   $('smSlotsModal').classList.remove('open');if(r.ok)msg('CFS slot mapping saved');
 }
 </script>
+
+<script>
+async function refreshSpoolmanPill(){
+  const btn = document.getElementById('smSlotsBtn');
+  if(!btn) return;
+  let pill = document.getElementById('smLivePill');
+  if(!pill){
+    pill = document.createElement('span');
+    pill.id = 'smLivePill';
+    pill.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid #374151;background:#111827;color:#9ca3af';
+    btn.parentNode.insertBefore(pill, btn.nextSibling);
+  }
+  if(!(SETTINGS.spoolman_host && SETTINGS.spoolman_host.trim())){
+    pill.style.display = 'none';
+    return;
+  }
+  pill.style.display = 'inline-flex';
+  try{
+    const [st, sl] = await Promise.all([
+      fetch('api/spoolman_status',{method:'POST',body:'{}'}).then(r=>r.json()),
+      fetch('api/spoolman_slots',{method:'POST',body:'{}'}).then(r=>r.json())
+    ]);
+    const q = sl.queued || {};
+    const qKeys = Object.keys(q);
+    const qSum = qKeys.reduce((a,k)=>a+(Number(q[k])||0),0);
+    if(st.online){
+      pill.style.borderColor = '#166534'; pill.style.background = '#052e16'; pill.style.color = '#4ade80';
+      pill.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#22c55e"></span>Spoolman Online' + (qSum>0 ? ` · syncing ${Math.round(qSum)}mm` : '');
+    } else {
+      pill.style.borderColor = '#991b1b'; pill.style.background = '#450a0a'; pill.style.color = '#fca5a5';
+      pill.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#ef4444"></span>Spoolman Offline' + (qSum>0 ? ` · ${Math.round(qSum)}mm buffered` : ' · buffering');
+    }
+  }catch(e){}
+}
+setTimeout(refreshSpoolmanPill, 600);
+setInterval(refreshSpoolmanPill, 15000);
+</script>
 </body>
 </html>
