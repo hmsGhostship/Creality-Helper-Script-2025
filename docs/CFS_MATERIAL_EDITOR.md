@@ -49,6 +49,7 @@ To uninstall, run **`2) Remove Menu` -> `20) Remove CFS-C Material Database Edit
 
 ## Spoolman Integration & Live Online Check
 * **Automatic Online Health Check:** The editor continuously checks whether your configured Spoolman server (`Host / IP` + `Port`) is reachable and displays a live green/red status indicator in the top bar. If Spoolman is offline or unconfigured, sync actions are safely blocked.
+* **Zero-Config CFS Slot Auto-Mapping (`Slots ↔ Spools`):** All four CFS slots (`1A`–`1D`) default to **`Auto (RFID/Color)`** out of the box—no initial setup or saving is required. Once your Spoolman server is configured in Settings, inserting an RFID-tagged spool automatically matches it by material and color and deducts filament usage during prints (with offline buffering if Spoolman is temporarily unreachable). The **`Slots ↔ Spools`** modal only needs to be opened if you want to manually pin a non-RFID spool to a specific slot.
 * **Three Sync Modes (`Settings -> Sync Behavior`):**
   * **`Select & Push` (Default):** Manual mode. Clicking **`Spoolman: Select & Push`** in the top bar opens a selection dialog to pick which profiles to push to Spoolman.
   * **`AutoPush`:** Automatically pushes newly added, cloned, edited, or imported filaments (`90001+`) to Spoolman. Deletions in the editor leave Spoolman untouched unless explicitly checked in the confirmation dialog.
