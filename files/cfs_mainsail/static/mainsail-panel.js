@@ -2380,11 +2380,22 @@ if (!window.__cfsHttpStartInterceptor) {
         banner.onclick = function () { window.open(baseUrl + "/", "_blank"); };
         root.insertBefore(banner, root.children[1] || root.firstChild);
       }
-      var lCode = (document.documentElement.lang || "").slice(0,2).toLowerCase();
-      if (!lCode || lCode === "en") { var navTxt = (document.querySelector(".v-navigation-drawer") || document.body).textContent || ""; if (/KONSOLE|MASCHINE|VERLAUF/i.test(navTxt)) lCode = "de"; else if (/CONSOLE|MACHINE|HISTORIQUE/i.test(navTxt)) lCode = "fr"; else if (/CONSOLA|MÁQUINA|HISTORIAL/i.test(navTxt)) lCode = "es"; else if (/CONSOLE|MACCHINA|CRONOLOGIA/i.test(navTxt)) lCode = "it"; else if (/CONSOLE|MACHINE|GESCHIEDENIS/i.test(navTxt)) lCode = "nl"; }
-      var smDict = { de:{sm_connected:"Spoolman verbunden",sm_offline:"Spoolman offline",sm_buf:"Verbrauch wird lokal gepuffert",sm_inbuf:"{mm} mm im Puffer",sm_sync:"Synchronisiere {mm} mm Puffer...",sm_slots:"Slots ↔ Spulen ↗",sm_check:"Prüfen ↗"}, fr:{sm_connected:"Spoolman connecté",sm_offline:"Spoolman hors ligne",sm_buf:"Consommation en tampon",sm_inbuf:"{mm} mm en tampon",sm_sync:"Synchronisation {mm} mm...",sm_slots:"Slots ↔ Bobines ↗",sm_check:"Vérifier ↗"}, es:{sm_connected:"Spoolman conectado",sm_offline:"Spoolman sin conexión",sm_buf:"Consumo en búfer",sm_inbuf:"{mm} mm en búfer",sm_sync:"Sincronizando {mm} mm...",sm_slots:"Ranuras ↔ Bobinas ↗",sm_check:"Revisar ↗"}, it:{sm_connected:"Spoolman connesso",sm_offline:"Spoolman offline",sm_buf:"Consumo in buffer",sm_inbuf:"{mm} mm nel buffer",sm_sync:"Sincronizzazione {mm} mm...",sm_slots:"Slot ↔ Bobine ↗",sm_check:"Verifica ↗"}, nl:{sm_connected:"Spoolman verbonden",sm_offline:"Spoolman offline",sm_buf:"Verbruik gebuff
-      var tr = function(k, fb){ return (smDict[lCode] && smDict[lCode][k]) || (window.__k1cI18n && __k1cI18n.t(k) !== k ? __k1cI18n.t(k) : fb); };
-      var smT = { on: tr("sm_connected","Spoolman connected"), off: tr("sm_offline","Spoolman offline"), buf: tr("sm_buf","Usage buffered locally"), inbuf: tr("sm_inbuf","{mm} mm buffered"), sync: tr("sm_sync","Syncing {mm} mm buffer..."), slots: tr("sm_slots","Slots ↔ Spools ↗"), chk: tr("sm_check","Check ↗") };
+      var navTxt = (document.body && document.body.innerText) || "";
+      var lCode = "en";
+      if (navTxt.indexOf("KONSOLE") !== -1 || navTxt.indexOf("MASCHINE") !== -1 || navTxt.indexOf("VERLAUF") !== -1) lCode = "de";
+      else if (navTxt.indexOf("HISTORIQUE") !== -1 || navTxt.indexOf("IMPRESSION") !== -1) lCode = "fr";
+      else if (navTxt.indexOf("CONSOLA") !== -1 || navTxt.indexOf("HISTORIAL") !== -1) lCode = "es";
+      else if (navTxt.indexOf("MACCHINA") !== -1 || navTxt.indexOf("CRONOLOGIA") !== -1) lCode = "it";
+      else if (navTxt.indexOf("GESCHIEDENIS") !== -1) lCode = "nl";
+      var smDict = {
+        de: { on: "Spoolman verbunden", off: "Spoolman offline", buf: "Verbrauch wird lokal gepuffert", inbuf: "{mm} mm im Puffer", sync: "Synchronisiere {mm} mm Puffer...", slots: "Slots ↔ Spulen ↗", chk: "Pr\u00fcfen ↗" },
+        fr: { on: "Spoolman connect\u00e9", off: "Spoolman hors ligne", buf: "Consommation en tampon", inbuf: "{mm} mm en tampon", sync: "Synchronisation {mm} mm...", slots: "Slots ↔ Bobines ↗", chk: "V\u00e9rifier ↗" },
+        es: { on: "Spoolman conectado", off: "Spoolman sin conexi\u00f3n", buf: "Consumo en b\u00fafer", inbuf: "{mm} mm en b\u00fafer", sync: "Sincronizando {mm} mm...", slots: "Ranuras ↔ Bobinas ↗", chk: "Revisar ↗" },
+        it: { on: "Spoolman connesso", off: "Spoolman offline", buf: "Consumo in buffer", inbuf: "{mm} mm nel buffer", sync: "Sincronizzazione {mm} mm...", slots: "Slot ↔ Bobine ↗", chk: "Verifica ↗" },
+        nl: { on: "Spoolman verbonden", off: "Spoolman offline", buf: "Verbruik gebufferd", inbuf: "{mm} mm in buffer", sync: "Synchroniseren {mm} mm...", slots: "Slots ↔ Spoelen ↗", chk: "Controleren ↗" },
+        en: { on: "Spoolman connected", off: "Spoolman offline", buf: "Usage buffered locally", inbuf: "{mm} mm buffered", sync: "Syncing {mm} mm buffer...", slots: "Slots ↔ Spools ↗", chk: "Check ↗" }
+      };
+      var smT = smDict[lCode] || smDict.en;
       if (stRes && stRes.online) {
         banner.style.display = "flex"; banner.style.background = "rgba(22, 101, 52, 0.22)"; banner.style.border = "1px solid rgba(34, 197, 94, 0.45)"; banner.style.color = "#86efac";
         banner.innerHTML = '<span><b style="color:#22c55e">●</b> ' + smT.on + ' (' + host + ')' + (qMm > 0 ? ' · ' + smT.sync.replace("{mm}", Math.round(qMm)) : '') + '</span><span style="opacity:.85;font-size:11px">' + smT.slots + '</span>';
