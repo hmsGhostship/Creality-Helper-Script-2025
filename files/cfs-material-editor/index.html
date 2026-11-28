@@ -56,6 +56,8 @@
       </select>
       <input id="orcaFile" type="file" accept=".json" multiple style="display:none" onchange="importOrca(this.files)">
       <button id="btnSmMode" onclick="triggerHeaderSpoolmanSync()" disabled title="Spoolman sync mode (configure in Settings)" style="display:inline-flex;align-items:center;gap:6px;opacity:.55;cursor:not-allowed"><span id="smDot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#64748b"></span><span id="smModeTxt">Spoolman: Select & Push</span></button>
+      <button id="smSlotsBtn" onclick="openSpoolmanSlots()" title="Assign Spoolman spools to CFS slots 1A-1D for automatic weight deduction">Slots ↔ Spools</button>
+      <span id="smLivePill" style="display:none;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid #374151;background:#111827;color:#9ca3af"></span>
       <button onclick="openSettings()" title="Configure editor preferences and database restore">&#9881; Settings</button>
     </div>
   </div>
@@ -440,7 +442,7 @@ load();
 <button class="btn primary" onclick="saveSpoolmanSlots()">Save Slot Mapping</button>
 </div></div></div>
 <script>
-(function(){const b0=document.getElementById('btnSmPush');if(b0&&!document.getElementById('smSlotsBtn')){const b=document.createElement('button');b.id='smSlotsBtn';b.className='btn';b.textContent='Slots ↔ Spools';b.onclick=openSpoolmanSlots;b0.parentNode.insertBefore(b,b0.nextSibling);}})();
+
 async function openSpoolmanSlots(){
   if(!(SETTINGS.spoolman_host&&SETTINGS.spoolman_host.trim()))return alert('Configure Spoolman Host/IP in Settings first.');
   const box=$('smSlotsList'),qi=$('smQueueInfo');box.innerHTML='Loading...';qi.textContent='';$('smSlotsModal').classList.add('open');
