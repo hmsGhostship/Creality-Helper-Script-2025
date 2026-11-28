@@ -1,68 +1,29 @@
 # Proxmox LXC Setup Guide (Spoolman & CFS-C Mobile App)
 
-Running **Spoolman** and the **CFS-C Mobile App** inside a lightweight **Proxmox LXC container** keeps both services available 24/7 on your local network without needing a Windows/Mac PC running—and gives the Expo Go mobile app a direct bridged LAN IP so no cloud tunnel or Expo account is required.
+Running **Spoolman** and the **CFS-C Mobile App** inside Proxmox LXC containers keeps both services available 24/7 on your local LAN without needing a Windows/Mac PC running—and gives Expo Go a direct LAN IP so no cloud tunnel or Expo account is required.
 
 ---
 
-## 1. Create a Proxmox LXC Container
+## 1. Install Spoolman (1-Command Proxmox VE Helper-Script)
 
-1. In the Proxmox Web UI, click **Create CT**:
-   * **Template:** Debian 12 or Ubuntu 24.04
-   * **Disk:** `8 GB`
-   * **CPU:** `1` core
-   * **Memory:** `1024 MB` RAM (`512 MB` Swap)
-   * **Network:** Bridge `vmbr0` with **DHCP** (or a static IP in your home LAN, e.g. `192.168.178.95/24`)
-2. Start the container, open its **Console**, and update packages:
+1. Open your **Proxmox VE Node Shell** (not inside a container) and run the official Proxmox VE Community Script for Spoolman:
    ```bash
-   apt update && apt upgrade -y
-   apt install -y curl git ca-certificates gnupg
+   bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/spoolman.sh)"
    ```
+2. Select **Default Settings** when prompted—the script automatically creates an LXC container, installs Spoolman, and prints the assigned IP address and port (`http://<SPOOLMAN-IP>:7912`) upon completion.
+3. Enter `<SPOOLMAN-IP>` and port `7912` in the K1C Material Database Editor (**Settings -> Spoolman External Database**).
 
 ---
 
-## 2. Install Spoolman (Port `7912`)
+## 2. Install & Autostart the CFS-C Mobile App (`app/`)
 
-1. **Install Docker & Docker Compose:**
+1. In Proxmox VE, click **Create CT** (Debian 12 or Ubuntu 24.04, `1` CPU core, `1024 MB` RAM, `8 GB` disk, bridged network `vmbr0` with DHCP or static LAN IP), start the container, and open its **Console**.
+2. **Install Node.js (v20 LTS), clone the repository, and install dependencies:**
    ```bash
-   curl -fsSL https://docker.com | sh
-   ```
-2. **Create the Spoolman directory and `docker-compose.yml`:**
-   ```bash
-   mkdir -p /opt/spoolman/data
-   chown -R 1000:1000 /opt/spoolman/data
-
-   cat << 'YAML' > /opt/spoolman/docker-compose.yml
-   services:
-     spoolman:
-       image: ghcr.io/donkie/spoolman:latest
-       restart: unless-stopped
-       volumes:
-         - /opt/spoolman/data:/home/app/.local/share/spoolman
-       ports:
-         - "7912:8000"
-       environment:
-         - TZ=Europe/Berlin
-   YAML
-   ```
-3. **Start Spoolman:**
-   ```bash
-   cd /opt/spoolman
-   docker compose up -d
-   ```
-4. Verify in your browser at `http://<LXC-IP>:7912`, then enter `<LXC-IP>` and port `7912` in the K1C Material Database Editor (**Settings -> Spoolman External Database**).
-
----
-
-## 3. Install & Autostart the CFS-C Mobile App (`app/`)
-
-1. **Install Node.js (v20 LTS):**
-   ```bash
+   apt update && apt install -y curl git ca-certificates
    curl -fsSL https://nodesource.com | bash -
    apt install -y nodejs
-   ```
-2. **Clone the repository and install dependencies:**
-   ```bash
-   git clone https://github.com /opt/creality-cfs-app
+   git clone https://github.com/hmsGhostship/creality-cfs-mainsail-integration.git /opt/creality-cfs-app
    cd /opt/creality-cfs-app/app
    npm install
    ```
@@ -90,9 +51,8 @@ Running **Spoolman** and the **CFS-C Mobile App** inside a lightweight **Proxmox
    systemctl enable --now k1c-cfs-app.service
    ```
 4. **Connect from iOS / Android (Expo Go):**
-   * Open **Expo Go** on your phone (connected to the same Wi-Fi network).
-   * Tap **Enter URL manually** and enter:
+   * Open **Expo Go** on your phone (connected to the same Wi-Fi network), tap **Enter URL manually**, and enter:
      ```text
-     exp://<LXC-IP>:8081
+     exp://<APP-LXC-IP>:8081
      ```
-   * *(Tip: To update the app later, run `git -C /opt/creality-cfs-app pull && systemctl restart k1c-cfs-app.service`.)*
+   * *(To update later: `git -C /opt/creality-cfs-app pull && systemctl restart k1c-cfs-app.service`.)*
