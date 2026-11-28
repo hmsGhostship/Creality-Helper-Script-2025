@@ -797,7 +797,7 @@ def _save_sm_queue(q):
 def ensure_moonraker_spoolman(cfg=None):
     cfg = cfg or load_settings()
     if not os.path.exists(MOONRAKER_CONF): return
-    h = str(cfg.get("spoolman_host") or "").strip().replace("http://","").replace("https://","").split("/").strip()
+    h = str(cfg.get("spoolman_host") or "").strip().replace("http://","").replace("https://","").split("/")[0].strip()
     pt = str(cfg.get("spoolman_port") or 7912).strip()
     if ":" in h: h, pt = h.rsplit(":", 1)
     txt = open(MOONRAKER_CONF).read()
