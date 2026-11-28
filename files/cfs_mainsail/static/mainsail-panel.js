@@ -2380,7 +2380,12 @@ if (!window.__cfsHttpStartInterceptor) {
         banner.onclick = function () { window.open(baseUrl + "/", "_blank"); };
         root.insertBefore(banner, root.children[1] || root.firstChild);
       }
-      var lsRaw = ""; try { for (var i=0;i<localStorage.length;i++){ var k=localStorage.key(i)||""; if(/locale|lang|mainsail|fluidd/i.test(k)) lsRaw += " " + (localStorage.getItem(k)||""); } } catch(e){} var mL = lsRaw.match(/"locale"\s*:\s*"([a-zA-Z]{2})/) || lsRaw.match(/\b(de|fr|es|it|nl)\b/i); var lang = (mL ? mL[1] : (document.documentElement.lang || navigator.language || "en")).slice(0,2).toLowerCase();
+      var lang = (navigator.language || "en").slice(0,2).toLowerCase();
+      try {
+        var dbR = await fetch("/server/database/item?namespace=mainsail&key=general").then(function(r){ return r.ok ? r.json() : null; });
+        var loc = dbR && dbR.result && dbR.result.value && (dbR.result.value.locale || (dbR.result.value.uiSettings && dbR.result.value.uiSettings.general && dbR.result.value.uiSettings.general.locale));
+        if (loc) lang = String(loc).slice(0,2).toLowerCase();
+      } catch (e) {}
       var smT = ({
         de: { on: "Spoolman verbunden", sync: "Synchronisiere {mm} mm Puffer...", off: "Spoolman offline", buf: "Verbrauch wird lokal gepuffert", inbuf: "{mm} mm im Puffer", slots: "Slots ↔ Spulen ↗", chk: "Prüfen ↗" },
         fr: { on: "Spoolman connecté", sync: "Synchronisation {mm} mm...", off: "Spoolman hors ligne", buf: "Consommation en tampon", inbuf: "{mm} mm en tampon", slots: "Slots ↔ Bobines ↗", chk: "Vérifier ↗" },
