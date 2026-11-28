@@ -2380,18 +2380,20 @@ if (!window.__cfsHttpStartInterceptor) {
         banner.onclick = function () { window.open(baseUrl + "/", "_blank"); };
         root.insertBefore(banner, root.children[1] || root.firstChild);
       }
+      var lang = (window.__k1cI18n && window.__k1cI18n.lang) ? window.__k1cI18n.lang() : (document.documentElement.lang || "en").slice(0,2).toLowerCase();
+      var smT = ({
+        de: { on: "Spoolman verbunden", sync: "Synchronisiere {mm} mm Puffer...", off: "Spoolman offline", buf: "Verbrauch wird lokal gepuffert", inbuf: "{mm} mm im Puffer", slots: "Slots ↔ Spulen ↗", chk: "Prüfen ↗" },
+        fr: { on: "Spoolman connecté", sync: "Synchronisation {mm} mm...", off: "Spoolman hors ligne", buf: "Consommation en tampon", inbuf: "{mm} mm en tampon", slots: "Slots ↔ Bobines ↗", chk: "Vérifier ↗" },
+        es: { on: "Spoolman conectado", sync: "Sincronizando {mm} mm...", off: "Spoolman sin conexión", buf: "Consumo en búfer", inbuf: "{mm} mm en búfer", slots: "Ranuras ↔ Bobinas ↗", chk: "Revisar ↗" },
+        it: { on: "Spoolman connesso", sync: "Sincronizzazione {mm} mm...", off: "Spoolman offline", buf: "Consumo in buffer", inbuf: "{mm} mm nel buffer", slots: "Slot ↔ Bobine ↗", chk: "Verifica ↗" },
+        nl: { on: "Spoolman verbonden", sync: "Synchroniseren {mm} mm...", off: "Spoolman offline", buf: "Verbruik gebufferd", inbuf: "{mm} mm in buffer", slots: "Slots ↔ Spoelen ↗", chk: "Controleren ↗" }
+      })[lang] || { on: "Spoolman connected", sync: "Syncing {mm} mm buffer...", off: "Spoolman offline", buf: "Usage buffered locally", inbuf: "{mm} mm buffered", slots: "Slots ↔ Spools ↗", chk: "Check ↗" };
       if (stRes && stRes.online) {
-        banner.style.display = "flex";
-        banner.style.background = "rgba(22, 101, 52, 0.22)";
-        banner.style.border = "1px solid rgba(34, 197, 94, 0.45)";
-        banner.style.color = "#86efac";
-        banner.innerHTML = '<span><b style="color:#22c55e">●</b> Spoolman verbunden (' + host + ')' + (qMm > 0 ? ' · Synchronisiere ' + Math.round(qMm) + ' mm Puffer...' : '') + '</span><span style="opacity:.85;font-size:11px">Slots ↔ Spools ↗</span>';
+        banner.style.display = "flex"; banner.style.background = "rgba(22, 101, 52, 0.22)"; banner.style.border = "1px solid rgba(34, 197, 94, 0.45)"; banner.style.color = "#86efac";
+        banner.innerHTML = '<span><b style="color:#22c55e">●</b> ' + smT.on + ' (' + host + ')' + (qMm > 0 ? ' · ' + smT.sync.replace("{mm}", Math.round(qMm)) : '') + '</span><span style="opacity:.85;font-size:11px">' + smT.slots + '</span>';
       } else {
-        banner.style.display = "flex";
-        banner.style.background = "rgba(153, 27, 27, 0.30)";
-        banner.style.border = "1px solid rgba(239, 68, 68, 0.65)";
-        banner.style.color = "#fca5a5";
-        banner.innerHTML = '<span><b>⚠ Spoolman offline</b> (' + host + ') – Verbrauch wird lokal gepuffert' + (qMm > 0 ? ' (<b>' + Math.round(qMm) + ' mm</b> im Puffer)' : '') + '</span><span style="opacity:.85;font-size:11px">Prüfen ↗</span>';
+        banner.style.display = "flex"; banner.style.background = "rgba(153, 27, 27, 0.30)"; banner.style.border = "1px solid rgba(239, 68, 68, 0.65)"; banner.style.color = "#fca5a5";
+        banner.innerHTML = '<span><b>⚠ ' + smT.off + '</b> (' + host + ') – ' + smT.buf + (qMm > 0 ? ' (<b>' + smT.inbuf.replace("{mm}", Math.round(qMm)) + '</b>)' : '') + '</span><span style="opacity:.85;font-size:11px">' + smT.chk + '</span>';
       }
     } catch (e) {}
   }

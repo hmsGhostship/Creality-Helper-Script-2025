@@ -450,12 +450,12 @@ async function openSpoolmanSlots(){
   if(r.queued&&Object.keys(r.queued).length)qi.textContent='Offline buffer pending: '+Object.entries(r.queued).map(([i,m])=>`#${i} (${Math.round(m)} mm)`).join(', ');
   if(r.error){box.innerHTML='<div style="color:#f87171">'+r.error+'</div>';return;}
   const slots=(r.slots&&r.slots.length)?r.slots:[{slot:'1A'},{slot:'1B'},{slot:'1C'},{slot:'1D'}],spools=r.spools||[],smap=r.slot_map||{};
-  box.innerHTML=slots.map(sl=>{const cur=String(smap[sl.slot]||'');const autoHit=spools.find(x=>String(x.id)===String(sl.resolved_id||''));const autoLbl=autoHit?`Auto (RFID/Color): ${autoHit.label}`:'Auto (RFID/Color: no match)';const opts=[`<option value="">${autoLbl}</option>`].concat(spools.map(sp=>`<option value="${sp.id}" ${String(sp.id)===cur?'selected':''}>${sp.label}</option>`)).join('');return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#111827;padding:8px 10px;border-radius:8px;border:1px solid #374151"><div><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${sl.color||'#6b7280'};margin-right:6px"></span><b>Slot ${sl.slot}</b> ${sl.type||''}</div><select data-slot="${sl.slot}" class="smSlotSel" style="flex:1;background:#1f2937;color:#f9fafb;border:1px solid #4b5563;border-radius:6px;padding:6px">${opts}</select></div>`;}).join('');
+  box.innerHTML=slots.map(sl=>{const cur=String(smap[sl.slot]||'');const autoHit=spools.find(x=>String(x.id)===String(sl.resolved_id||''));const tr=(typeof t==='function')?t:(x=>x);const autoLbl=autoHit?`${tr('Auto (RFID/Color)')}: ${autoHit.label}`:tr('Auto (RFID/Color: no match)');const opts=[`<option value="">${autoLbl}</option>`].concat(spools.map(sp=>`<option value="${sp.id}" ${String(sp.id)===cur?'selected':''}>${sp.label}</option>`)).join('');return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#111827;padding:8px 10px;border-radius:8px;border:1px solid #374151"><div><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${sl.color||'#6b7280'};margin-right:6px"></span><b>Slot ${sl.slot}</b> ${sl.type||''}</div><select data-slot="${sl.slot}" class="smSlotSel" style="flex:1;background:#1f2937;color:#f9fafb;border:1px solid #4b5563;border-radius:6px;padding:6px">${opts}</select></div>`;}).join('');
 }
 async function saveSpoolmanSlots(){
   const slot_map={};document.querySelectorAll('.smSlotSel').forEach(el=>{if(el.value)slot_map[el.dataset.slot]=Number(el.value);});
   const r=await(await fetch('api/spoolman_slots',{method:'POST',body:JSON.stringify({slot_map})})).json();
-  $('smSlotsModal').classList.remove('open');if(r.ok)msg('CFS slot mapping saved');
+  $('smSlotsModal').classList.remove('open');const tr1=(typeof t==='function')?t:(x=>x);if(r.ok)msg(tr1('CFS slot mapping saved'));
 }
 </script>
 

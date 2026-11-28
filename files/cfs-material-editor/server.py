@@ -837,7 +837,7 @@ def _auto_match_spool_for_slot(sl, spools):
     if sl_col:
         exact = [sp for sp in cands if sp.get("_hex") == sl_col]
         if exact:
-            return exact.get("id")
+            return next(iter(exact)).get("id")
         # Toleranter Farbvergleich (±35 RGB)
         def _rgb(h): return (int(h[0:2],16), int(h[2:4],16), int(h[4:6],16)) if len(h)==6 else None
         a = _rgb(sl_col)
@@ -848,8 +848,8 @@ def _auto_match_spool_for_slot(sl, spools):
                 if b and abs(a[0]-b[0])<=35 and abs(a[1]-b[1])<=35 and abs(a[2]-b[2])<=35:
                     near.append(sp)
             if near:
-                return near.get("id")
-    return cands.get("id") if len(cands) == 1 else None
+                return next(iter(near)).get("id")
+    return next(iter(cands)).get("id") if len(cands) == 1 else None
 
 def _fetch_enriched_spools(cfg):
     out = []
@@ -869,7 +869,7 @@ def get_spoolman_slots_state():
         con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
         row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
         con.close()
-        raw = json.loads(row) if row else {}
+        raw = json.loads(next(iter(row))) if row else {}
         for bid in sorted(raw):
             bn = bid.lstrip("T") or "1"
             for i, sl in enumerate(raw.get(bid, {}).get("list", [])):
@@ -886,7 +886,7 @@ def get_spoolman_slots_state():
         con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
         row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
         con.close()
-        raw_box = json.loads(row) if row else {}
+        raw_box = json.loads(next(iter(row))) if row else {}
         for s_item in slots:
             sid = s_item["slot"]
             if smap.get(sid):
@@ -909,7 +909,7 @@ def _active_slot():
         con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
         row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
         con.close()
-        raw = json.loads(row) if row else {}
+        raw = json.loads(next(iter(row))) if row else {}
         for bid in sorted(raw):
             bn, bd = bid.lstrip("T") or "1", raw.get(bid) or {}
             ci = bd.get("current_slot")
