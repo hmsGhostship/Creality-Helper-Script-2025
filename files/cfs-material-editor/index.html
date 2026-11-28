@@ -430,5 +430,31 @@ async function restoreBak(){if(!confirm('Restore original material_database.json
 load();
 </script>
 <script src="i18n.js"></script>
+<div id="smSlotsModal" class="modal"><div class="box" style="max-width:520px">
+<h3>CFS Slots ↔ Spoolman Spools</h3>
+<p style="font-size:12px;color:#9ca3af;margin-top:-6px">Assign Spoolman spools to slots 1A–1D for automatic weight deduction (with offline queue).</p>
+<div id="smSlotsList" style="display:flex;flex-direction:column;gap:10px;margin:12px 0"></div>
+<div id="smQueueInfo" style="font-size:12px;color:#fbbf24;margin-top:6px"></div>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+<button class="btn" onclick="$('smSlotsModal').classList.remove('open')">Cancel</button>
+<button class="btn primary" onclick="saveSpoolmanSlots()">Save Slot Mapping</button>
+</div></div></div>
+<script>
+(function(){const b0=document.getElementById('smHeaderBtn');if(b0&&!document.getElementById('smSlotsBtn')){const b=document.createElement('button');b.id='smSlotsBtn';b.className='btn';b.textContent='Slots ↔ Spools';b.onclick=openSpoolmanSlots;b0.parentNode.insertBefore(b,b0.nextSibling);}})();
+async function openSpoolmanSlots(){
+  if(!(SETTINGS.spoolman_host&&SETTINGS.spoolman_host.trim()))return alert('Configure Spoolman Host/IP in Settings first.');
+  const box=$('smSlotsList'),qi=$('smQueueInfo');box.innerHTML='Loading...';qi.textContent='';$('smSlotsModal').classList.add('open');
+  const r=await(await fetch('api/spoolman_slots',{method:'POST',body:'{}'})).json();
+  if(r.queued&&Object.keys(r.queued).length)qi.textContent='Offline buffer pending: '+Object.entries(r.queued).map(([i,m])=>`#${i} (${Math.round(m)} mm)`).join(', ');
+  if(r.error){box.innerHTML='<div style="color:#f87171">'+r.error+'</div>';return;}
+  const slots=(r.slots&&r.slots.length)?r.slots:[{slot:'1A'},{slot:'1B'},{slot:'1C'},{slot:'1D'}],spools=r.spools||[],smap=r.slot_map||{};
+  box.innerHTML=slots.map(sl=>{const cur=String(smap[sl.slot]||'');const opts=['<option value="">-- Not linked --</option>'].concat(spools.map(sp=>`<option value="${sp.id}" ${String(sp.id)===cur?'selected':''}>${sp.label}</option>`)).join('');return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#111827;padding:8px 10px;border-radius:8px;border:1px solid #374151"><div><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${sl.color||'#6b7280'};margin-right:6px"></span><b>Slot ${sl.slot}</b> ${sl.type||''}</div><select data-slot="${sl.slot}" class="smSlotSel" style="flex:1;background:#1f2937;color:#f9fafb;border:1px solid #4b5563;border-radius:6px;padding:6px">${opts}</select></div>`;}).join('');
+}
+async function saveSpoolmanSlots(){
+  const slot_map={};document.querySelectorAll('.smSlotSel').forEach(el=>{if(el.value)slot_map[el.dataset.slot]=Number(el.value);});
+  const r=await(await fetch('api/spoolman_slots',{method:'POST',body:JSON.stringify({slot_map})})).json();
+  $('smSlotsModal').classList.remove('open');if(r.ok)msg('CFS slot mapping saved');
+}
+</script>
 </body>
 </html>

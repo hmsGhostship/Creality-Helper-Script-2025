@@ -66,7 +66,7 @@ def _cfs_has_matching_materials(gcode_bytes):
                 reqs.append((_base_mat(m), c))
         if not reqs:
             return True
-        con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db")
+        con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
         row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
         con.close()
         if not row:
@@ -487,7 +487,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if urlparse(self.path).path == "/cfs-gate/slots":
             try:
-                con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db")
+                con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
                 row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
                 con.close()
                 raw = json.loads(row[0]) if row else {}
@@ -757,7 +757,11 @@ class Handler(BaseHTTPRequestHandler):
                         sm_res = {"error": str(_sme)}
                 self._send_json(200, {"ok": True, "added": added, "updated": updated, "skipped_cf": skipped_cf, "spoolman": sm_res})
             elif p == "/api/settings":
-                self._send_json(200, {"ok": True, "settings": save_settings(body.get("settings", body))})
+                s = save_settings(body.get("settings", body)); ensure_moonraker_spoolman(s); self._send_json(200, {"ok": True, "settings": s})
+            elif p == "/api/spoolman_slots":
+                if "slot_map" in body:
+                    sc = load_settings(); sc["spoolman_slot_map"] = body.get("slot_map") or {}; save_settings(sc)
+                self._send_json(200, get_spoolman_slots_state())
             elif p == "/api/spoolman_status":
                 self._send_json(200, {"ok": True, **spoolman_online_status(body)})
             elif p == "/api/spoolman_test":
@@ -774,6 +778,125 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self._send_json(500, {"ok": False, "error": str(e)})
 
+
+MOONRAKER_CONF = "/usr/data/printer_data/config/moonraker.conf"
+SM_QUEUE_PATH = os.path.join(WEB_ROOT, "spoolman_queue.json")
+
+def _load_sm_queue():
+    try:
+        return json.load(open(SM_QUEUE_PATH)) if os.path.exists(SM_QUEUE_PATH) else {}
+    except Exception:
+        return {}
+
+def _save_sm_queue(q):
+    try:
+        open(SM_QUEUE_PATH, "w").write(json.dumps(q, indent=2))
+    except Exception:
+        pass
+
+def ensure_moonraker_spoolman(cfg=None):
+    cfg = cfg or load_settings()
+    if not os.path.exists(MOONRAKER_CONF): return
+    h = str(cfg.get("spoolman_host") or "").strip().replace("http://","").replace("https://","").split("/").strip()
+    pt = str(cfg.get("spoolman_port") or 7912).strip()
+    if ":" in h: h, pt = h.rsplit(":", 1)
+    txt = open(MOONRAKER_CONF).read()
+    if not h:
+        ntxt = _re.sub(r"\n?\[spoolman\][\s\S]*?(?=\n\[|$)", "", txt).rstrip() + "\n"
+    else:
+        blk = f"[spoolman]\nserver: http://{h}:{pt}\nsync_rate: 5"
+        ntxt = _re.sub(r"\[spoolman\][\s\S]*?(?=\n\[|$)", blk, txt, 1) if "[spoolman]" in txt else txt.rstrip() + "\n\n" + blk + "\n"
+    if ntxt != txt:
+        open(MOONRAKER_CONF, "w").write(ntxt)
+        try: _ureq.urlopen(_ureq.Request("http://localhost:7126/server/restart", data=b"{}", method="POST"), timeout=3)
+        except Exception: pass
+
+def get_spoolman_slots_state():
+    cfg = load_settings()
+    smap = cfg.get("spoolman_slot_map") or {}
+    slots, spools = [], []
+    try:
+        con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
+        row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
+        con.close()
+        raw = json.loads(row) if row else {}
+        for bid in sorted(raw):
+            bn = bid.lstrip("T") or "1"
+            for i, sl in enumerate(raw.get(bid, {}).get("list", [])):
+                sid = f"{bn}{chr(65+i)}"
+                slots.append({"slot": sid, "type": str(sl.get("type") or ""), "color": "#" + (_cfs_color_to_hex(sl.get("color")) or "9CA3AF")})
+    except Exception: pass
+    try:
+        for sp in _sm_req(_sm_url(cfg), "/spool"):
+            if sp.get("archived"): continue
+            f = sp.get("filament") or {}
+            rem = sp.get("remaining_weight")
+            spools.append({"id": sp.get("id"), "label": f"#{sp.get('id')} {(f.get('vendor') or {}).get('name','')} {f.get('name','')} ({int(round(rem))}g)".strip()})
+    except Exception as e:
+        return {"ok": True, "slots": slots, "spools": [], "slot_map": smap, "queued": _load_sm_queue(), "error": str(e)}
+    return {"ok": True, "slots": slots, "spools": spools, "slot_map": smap, "queued": _load_sm_queue()}
+
+def _active_slot():
+    try:
+        con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
+        row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
+        con.close()
+        raw = json.loads(row) if row else {}
+        for bid in sorted(raw):
+            bn, bd = bid.lstrip("T") or "1", raw.get(bid) or {}
+            ci = bd.get("current_slot")
+            if isinstance(ci, int) and 0 <= ci < 4: return f"{bn}{chr(65+ci)}"
+            for i, sl in enumerate(bd.get("list", [])):
+                if sl.get("in_use") == 1 or sl.get("state") in (2, "2"): return f"{bn}{chr(65+i)}"
+    except Exception: pass
+    return None
+
+def _flush_q(cfg):
+    q = _load_sm_queue()
+    if not q: return
+    try:
+        u = _sm_url(cfg)
+        for k, mm in list(q.items()):
+            if float(mm) > 0.1: _sm_req(u, f"/spool/{k}/use", "PUT", {"use_length": round(float(mm), 2)})
+            del q[k]
+        _save_sm_queue(q)
+    except Exception: pass
+
+def _start_spoolman_slot_watcher():
+    def _w():
+        ls, lm, lo = None, None, False
+        while True:
+            try:
+                cfg = load_settings()
+                smap = cfg.get("spoolman_slot_map") or {}
+                if cfg.get("spoolman_host"):
+                    on = bool(spoolman_online_status(cfg).get("online"))
+                    if on and not lo: _flush_q(cfg)
+                    lo = on
+                    sl = _active_slot()
+                    tid = int(smap[sl]) if sl and str(smap.get(sl,"")).isdigit() else None
+                    if tid and tid != ls:
+                        r = _ureq.Request("http://localhost:7126/server/spoolman/spool_id", data=json.dumps({"spool_id": tid}).encode(), method="POST")
+                        r.add_header("Content-Type", "application/json")
+                        _ureq.urlopen(r, timeout=3).read()
+                        ls = tid
+                    ps = json.loads(_ureq.urlopen("http://localhost:7126/printer/objects/query?print_stats", timeout=2).read()).get("result",{}).get("status",{}).get("print_stats",{})
+                    cm = float(ps.get("filament_used") or 0)
+                    if ps.get("state") == "printing" and cm > 0:
+                        if lm is not None and cm > lm and tid and not on:
+                            q = _load_sm_queue()
+                            q[str(tid)] = round(float(q.get(str(tid), 0)) + (cm - lm), 2)
+                            _save_sm_queue(q)
+                        lm = cm
+                    else:
+                        lm = None
+                        if on: _flush_q(cfg)
+            except Exception: pass
+            time.sleep(2)
+    threading.Thread(target=_w, daemon=True).start()
+
 if __name__ == "__main__":
+    ensure_moonraker_spoolman()
     _start_gcode_ascii_watcher()
+    _start_spoolman_slot_watcher()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
