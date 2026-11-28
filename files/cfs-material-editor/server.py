@@ -812,6 +812,55 @@ def ensure_moonraker_spoolman(cfg=None):
         try: _ureq.urlopen(_ureq.Request("http://localhost:7126/server/restart", data=b"{}", method="POST"), timeout=3)
         except Exception: pass
 
+
+def _auto_match_spool_for_slot(sl, spools):
+    if not spools:
+        return None
+    sl_id = str(sl.get("id") or sl.get("material_id") or "").strip()
+    sl_type = _re.sub(r"[^A-Z0-9]", "", str(sl.get("type") or "").upper())
+    sl_col = _cfs_color_to_hex(sl.get("color") or "")
+    # 1. Treffer über Lot-Nr / Kommentar mit Creality-Material-ID (z.B. 90001) + Farbe
+    if sl_id:
+        for sp in spools:
+            lot = str(sp.get("lot_nr") or "")
+            com = str(sp.get("comment") or "")
+            if sl_id in (lot, com) or f"#{sl_id}" in com or f"id:{sl_id}" in com.lower():
+                if not sl_col or not sp.get("_hex") or sp.get("_hex") == sl_col:
+                    return sp.get("id")
+    # 2. Treffer über Materialtyp + exakte Farbe
+    cands = []
+    for sp in spools:
+        f = sp.get("filament") or {}
+        ft = _re.sub(r"[^A-Z0-9]", "", str(f.get("material") or f.get("name") or "").upper())
+        if sl_type and ft and (sl_type in ft or ft in sl_type):
+            cands.append(sp)
+    if sl_col:
+        exact = [sp for sp in cands if sp.get("_hex") == sl_col]
+        if exact:
+            return exact.get("id")
+        # Toleranter Farbvergleich (±35 RGB)
+        def _rgb(h): return (int(h[0:2],16), int(h[2:4],16), int(h[4:6],16)) if len(h)==6 else None
+        a = _rgb(sl_col)
+        if a:
+            near = []
+            for sp in cands:
+                b = _rgb(sp.get("_hex") or "")
+                if b and abs(a[0]-b[0])<=35 and abs(a[1]-b[1])<=35 and abs(a[2]-b[2])<=35:
+                    near.append(sp)
+            if near:
+                return near.get("id")
+    return cands.get("id") if len(cands) == 1 else None
+
+def _fetch_enriched_spools(cfg):
+    out = []
+    for sp in _sm_req(_sm_url(cfg), "/spool"):
+        if sp.get("archived"):
+            continue
+        f = sp.get("filament") or {}
+        sp["_hex"] = _cfs_color_to_hex(f.get("color_hex") or "")
+        out.append(sp)
+    return out
+
 def get_spoolman_slots_state():
     cfg = load_settings()
     smap = cfg.get("spoolman_slot_map") or {}
@@ -828,11 +877,29 @@ def get_spoolman_slots_state():
                 slots.append({"slot": sid, "type": str(sl.get("type") or ""), "color": "#" + (_cfs_color_to_hex(sl.get("color")) or "9CA3AF")})
     except Exception: pass
     try:
-        for sp in _sm_req(_sm_url(cfg), "/spool"):
-            if sp.get("archived"): continue
+        raw_spools = _fetch_enriched_spools(cfg)
+        for sp in raw_spools:
             f = sp.get("filament") or {}
             rem = sp.get("remaining_weight")
-            spools.append({"id": sp.get("id"), "label": f"#{sp.get('id')} {(f.get('vendor') or {}).get('name','')} {f.get('name','')} ({int(round(rem))}g)".strip()})
+            rem_s = f" ({int(round(rem))}g)" if isinstance(rem, (int, float)) else ""
+            spools.append({"id": sp.get("id"), "label": f"#{sp.get('id')} {(f.get('vendor') or {}).get('name','')} {f.get('name','')}{rem_s}".strip()})
+        con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
+        row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
+        con.close()
+        raw_box = json.loads(row) if row else {}
+        for s_item in slots:
+            sid = s_item["slot"]
+            if smap.get(sid):
+                s_item["resolved_id"] = smap[sid]
+                s_item["mode"] = "manual"
+            else:
+                bn = sid[:-1]
+                idx = ord(sid[-1]) - 65
+                sl_obj = (raw_box.get("T" + bn) or raw_box.get(bn) or {}).get("list", [])
+                sl_d = sl_obj[idx] if 0 <= idx < len(sl_obj) else {}
+                aid = _auto_match_spool_for_slot(sl_d, raw_spools) if sl_d.get("enable") == 1 else None
+                s_item["resolved_id"] = aid or ""
+                s_item["mode"] = "auto" if aid else "none"
     except Exception as e:
         return {"ok": True, "slots": slots, "spools": [], "slot_map": smap, "queued": _load_sm_queue(), "error": str(e)}
     return {"ok": True, "slots": slots, "spools": spools, "slot_map": smap, "queued": _load_sm_queue()}
@@ -876,6 +943,11 @@ def _start_spoolman_slot_watcher():
                     lo = on
                     sl = _active_slot()
                     tid = int(smap[sl]) if sl and str(smap.get(sl,"")).isdigit() else None
+                    if sl and not tid and on:
+                        st_now = get_spoolman_slots_state()
+                        m_sl = next((x for x in st_now.get("slots", []) if x.get("slot") == sl), {})
+                        if str(m_sl.get("resolved_id") or "").isdigit():
+                            tid = int(m_sl["resolved_id"])
                     if tid and tid != ls:
                         r = _ureq.Request("http://localhost:7126/server/spoolman/spool_id", data=json.dumps({"spool_id": tid}).encode(), method="POST")
                         r.add_header("Content-Type", "application/json")
