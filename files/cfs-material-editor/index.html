@@ -440,7 +440,7 @@ load();
 <button class="btn primary" onclick="saveSpoolmanSlots()">Save Slot Mapping</button>
 </div></div></div>
 <script>
-(function(){const b0=document.getElementById('smHeaderBtn');if(b0&&!document.getElementById('smSlotsBtn')){const b=document.createElement('button');b.id='smSlotsBtn';b.className='btn';b.textContent='Slots ↔ Spools';b.onclick=openSpoolmanSlots;b0.parentNode.insertBefore(b,b0.nextSibling);}})();
+(function(){const b0=document.getElementById('btnSmPush');if(b0&&!document.getElementById('smSlotsBtn')){const b=document.createElement('button');b.id='smSlotsBtn';b.className='btn';b.textContent='Slots ↔ Spools';b.onclick=openSpoolmanSlots;b0.parentNode.insertBefore(b,b0.nextSibling);}})();
 async function openSpoolmanSlots(){
   if(!(SETTINGS.spoolman_host&&SETTINGS.spoolman_host.trim()))return alert('Configure Spoolman Host/IP in Settings first.');
   const box=$('smSlotsList'),qi=$('smQueueInfo');box.innerHTML='Loading...';qi.textContent='';$('smSlotsModal').classList.add('open');
