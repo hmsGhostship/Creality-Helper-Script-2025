@@ -818,16 +818,31 @@ def _auto_match_spool_for_slot(sl, spools):
         return None
     sl_id = str(sl.get("id") or sl.get("material_id") or "").strip()
     sl_type = _re.sub(r"[^A-Z0-9]", "", str(sl.get("type") or "").upper())
+    sl_brand = str(sl.get("brand") or sl.get("vender") or "").strip().lower()
     sl_col = _cfs_color_to_hex("" if sl.get("color") is None else sl.get("color"))
-    # 1. Treffer über Lot-Nr / Kommentar mit Creality-Material-ID (z.B. 90001) + Farbe
+    def _pick_best(lst):
+        if not lst:
+            return None
+        if sl_brand and sl_brand != "generic":
+            b_hit = [x for x in lst if sl_brand in str(((x.get("filament") or {}).get("vendor") or {}).get("name") or "").lower()]
+            if b_hit:
+                lst = b_hit
+        used_first = [x for x in lst if float(x.get("used_weight") or 0) > 0 and float(x.get("remaining_weight") or 0) > 5]
+        chosen = next(iter(used_first)) if used_first else next(iter(lst))
+        return chosen.get("id")
+    # 1. Treffer über Lot-Nr / Kommentar mit Creality-Material-ID + Farbe
     if sl_id:
+        id_hits = []
         for sp in spools:
             lot = str(sp.get("lot_nr") or "")
             com = str(sp.get("comment") or "")
             if sl_id in (lot, com) or f"#{sl_id}" in com or f"id:{sl_id}" in com.lower():
                 if not sl_col or not sp.get("_hex") or sp.get("_hex") == sl_col:
-                    return sp.get("id")
-    # 2. Treffer über Materialtyp + exakte Farbe
+                    id_hits.append(sp)
+        best_id = _pick_best(id_hits)
+        if best_id is not None:
+            return best_id
+    # 2. Treffer über Materialtyp + Farbe + Hersteller
     cands = []
     for sp in spools:
         f = sp.get("filament") or {}
@@ -837,8 +852,7 @@ def _auto_match_spool_for_slot(sl, spools):
     if sl_col:
         exact = [sp for sp in cands if sp.get("_hex") == sl_col]
         if exact:
-            return next(iter(exact)).get("id")
-        # Toleranter Farbvergleich (±35 RGB)
+            return _pick_best(exact)
         def _rgb(h): return (int(h[0:2],16), int(h[2:4],16), int(h[4:6],16)) if len(h)==6 else None
         a = _rgb(sl_col)
         if a:
@@ -848,8 +862,8 @@ def _auto_match_spool_for_slot(sl, spools):
                 if b and abs(a[0]-b[0])<=35 and abs(a[1]-b[1])<=35 and abs(a[2]-b[2])<=35:
                     near.append(sp)
             if near:
-                return next(iter(near)).get("id")
-    return next(iter(cands)).get("id") if len(cands) == 1 else None
+                return _pick_best(near)
+    return _pick_best(cands) if len(cands) == 1 else None
 
 def _fetch_enriched_spools(cfg):
     out = []
