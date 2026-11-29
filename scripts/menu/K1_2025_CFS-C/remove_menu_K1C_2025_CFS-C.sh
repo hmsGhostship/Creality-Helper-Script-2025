@@ -47,6 +47,7 @@ function remove_menu_ui_k1_2025_cfs_c() {
   hr
   subtitle '•REMOTE ACCESS:'
   menu_option '23' 'Remove' 'OctoEverywhere'
+  menu_option '23a' 'Remove' 'OctoEverywhere RAM-Guard'
   menu_option '24' 'Remove' 'Moonraker Obico'
   menu_option '25' 'Remove' 'GuppyFLO'
   menu_option '26' 'Remove' 'Mobileraker Companion'
@@ -292,6 +293,14 @@ function remove_menu_k1_2025_cfs_c() {
           error_msg "OctoEverywhere is not installed!"
         else
           run "remove_octoeverywhere" "remove_menu_ui_k1_2025_cfs_c"
+        fi;;
+      23a|23A)
+        clear
+        if [ ! -f "${HS_CONFIG_FOLDER}/oe_ram_guard.cfg" ]; then
+          error_msg "OctoEverywhere RAM-Guard is not installed!"
+          echo
+        else
+          run "remove_oe_ram_guard" "remove_menu_ui_k1_2025_cfs_c"
         fi;;
       24)
          if [ ! -d "$MOONRAKER_OBICO_FOLDER" ]; then

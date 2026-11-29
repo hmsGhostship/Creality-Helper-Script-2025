@@ -187,6 +187,19 @@ esac
 EOF
         chmod +x "$OCTO_INIT_SCRIPT"
         
+        # 7b. Install OctoEverywhere Service Control & optional RAM-Guard
+        if command -v install_oe_service_control >/dev/null 2>&1; then
+          install_oe_service_control
+          echo
+          local guard_yn
+          read -p " ${white}Also install OctoEverywhere RAM-Guard (auto start-lock < 20 MB & emergency stop < 4 MB)? (${yellow}y${white}/${yellow}n${white}, default ${yellow}y${white}): ${yellow}" guard_yn
+          echo -e "${white}"
+          case "${guard_yn}" in
+            N|n) echo -e "Info: Skipping RAM-Guard (can be installed later via 23c)." ;;
+            *)   install_oe_ram_guard_silent ;;
+          esac
+        fi
+
         # 8. Automatic system reboot to clear RAM
         for i in 10 9 8 7 6 5 4 3 2 1; do
             echo -e "    Printer will reboot in $i seconds... \r\c"
@@ -214,6 +227,8 @@ function remove_octoeverywhere(){
        "${INITD_FOLDER}/S99octoeverywhere" stop >/dev/null 2>&1 || true
        rm -f "${INITD_FOLDER}/S99octoeverywhere"
       fi
+        command -v remove_oe_ram_guard_silent >/dev/null 2>&1 && remove_oe_ram_guard_silent || true
+        command -v remove_oe_service_control >/dev/null 2>&1 && remove_oe_service_control || true
         rm -rf "$OCTOEVERYWHERE_FOLDER"
         rm -rf "/usr/data/octoeverywhere-env"
         rm -rf "${PRINTER_DATA_FOLDER}/octoeverywhere-store"

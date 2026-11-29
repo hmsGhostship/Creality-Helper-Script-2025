@@ -110,7 +110,10 @@ install_calib_toolbox() {
         fi
 
         [ ! -d "/usr/data/printer_data/config/Helper-Script" ] && mkdir -p "/usr/data/printer_data/config/Helper-Script"
-        cp -f "$SOURCE_FILE" "$TARGET_FILE"
+        if ! grep -q "^\[save_variables\]" "$PRINTER_CFG" 2>/dev/null; then
+    printf "\n[save_variables]\nfilename: %s/config/variables.cfg\n" "$PRINTER_DATA_FOLDER" >> "$PRINTER_CFG"
+  fi
+  cp -f "$SOURCE_FILE" "$TARGET_FILE"
 
         # Detect whether Creality nexusp daemon is active (1 = Nexusp/CFS-C, 0 = Native Klipper)
         local nexusp_flag=1

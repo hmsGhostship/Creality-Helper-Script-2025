@@ -67,6 +67,13 @@ function install_menu_ui_k1_2025() {
   else
     unavailable_menu_option '23b' 'Reset' 'OctoEverywhere Account Link' 'DISABLED: Module must be installed first'
   fi
+  if [ ! -f "${INITD_FOLDER}/S99octoeverywhere" ]; then
+    unavailable_menu_option '23c' 'Install' 'OctoEverywhere RAM-Guard' 'DISABLED: OctoEverywhere must be installed first'
+  elif [ -f "${HS_CONFIG_FOLDER}/oe_ram_guard.cfg" ]; then
+    unavailable_menu_option '23c' 'Install' 'OctoEverywhere RAM-Guard' 'DISABLED: RAM-Guard is already installed'
+  else
+    menu_option '23c' 'Install' 'OctoEverywhere RAM-Guard [Low-RAM Protection]'
+  fi
   menu_option '24' 'Install' 'Moonraker Obico'
   if [ -d "$MOONRAKER_OBICO_FOLDER" ] && [ -f "$KLIPPER_CONFIG_FOLDER/moonraker-obico.cfg" ]; then
     menu_option '24a' 'Repair' 'Moonraker Obico [Link Code neu generieren]'
@@ -349,6 +356,17 @@ function install_menu_k1_2025() {
         else
           error_msg "OctoEverywhere is not installed yet!"
           echo
+        fi;;
+      23c|23C)
+        clear
+        if [ ! -f "${INITD_FOLDER}/S99octoeverywhere" ]; then
+          error_msg "OctoEverywhere must be installed first!"
+          echo
+        elif [ -f "${HS_CONFIG_FOLDER}/oe_ram_guard.cfg" ]; then
+          error_msg "OctoEverywhere RAM-Guard is already installed!"
+          echo
+        else
+          run "install_oe_ram_guard" "install_menu_ui_k1_2025"
         fi;;
       24)
         clear
