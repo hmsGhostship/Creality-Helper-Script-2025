@@ -2413,6 +2413,15 @@ if (!window.__cfsHttpStartInterceptor) {
       };
       var smT = smDict[lCode] || smDict.en;
       var isOnline = !!(stRes && stRes.online);
+      document.querySelectorAll(".v-navigation-drawer a.v-list-item, nav a").forEach(function (navLink) {
+        var txt = (navLink.textContent || "").trim();
+        if (txt === "Spoolman") {
+          navLink.style.opacity = isOnline ? "" : "0.4";
+          navLink.style.pointerEvents = isOnline ? "" : "none";
+          navLink.style.cursor = isOnline ? "" : "not-allowed";
+          navLink.title = isOnline ? spoolmanUrl : smT.offlineHint;
+        }
+      });
 
       banner.style.display = "flex";
       if (isOnline) {
