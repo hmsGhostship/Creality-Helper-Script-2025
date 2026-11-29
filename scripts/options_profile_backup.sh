@@ -414,7 +414,7 @@ function restore_installed_options_profile(){
     echo
     echo -e " ${yellow}Upgrade-Merge detected:${white} Saved profile is ${cyan}STANDARD (Non-CFS)${white}, active printer is ${green}CFS-C${white}."
     local upg_yn
-    read -p " ${white}Upgrade & merge profile to ${green}CFS-C${white} (CFS-C Web Addon, FLY-LLL Safety & Purge Fixes)? (${yellow}y${white}/${yellow}n${white}): ${yellow}" upg_yn
+    read -p " ${white}Upgrade & merge profile to ${green}CFS-C${white} (CFS-C Dashboard Panel, FLY-LLL Safety & Purge Fixes)? (${yellow}y${white}/${yellow}n${white}): ${yellow}" upg_yn
     echo -e "${white}"
     case "$upg_yn" in
       Y|y)

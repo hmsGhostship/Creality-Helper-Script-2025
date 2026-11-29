@@ -92,7 +92,7 @@ function disable_cfsc_menu() {
           echo -e " ${yellow}The following CFS-C Helper-Script Addons are still installed:${white}"
           [ "$has_speed" -eq 1 ] && echo -e "   - ${cyan}CFS-C Universal Purge Speed Fix${white}"
           [ "$has_vol" -eq 1 ] && echo -e "   - ${cyan}CFS-C Purge Volume Fix (Prime Tower)${white}"
-          [ "$has_web" -eq 1 ] && echo -e "   - ${cyan}CFS-C Web Addon (Mainsail / Fluidd)${white}"
+          [ "$has_web" -eq 1 ] && echo -e "   - ${cyan}CFS-C Dashboard Panel (Mainsail / Fluidd)${white}"
           echo
           echo -e "   ${yellow}1)${white} Remove ALL installed CFS-C HS Addons"
           echo -e "   ${yellow}2)${white} Select individually which Addons to remove"
@@ -117,7 +117,7 @@ function disable_cfsc_menu() {
                   [[ "$sub_yn" =~ ^[Yy]$ ]] && remove_cfs_c_purge_volume_fix
                 fi
                 if [ "$has_web" -eq 1 ]; then
-                  read -p " ${white}Remove CFS-C Web Addon (Mainsail / Fluidd)? (${yellow}y${white}/${yellow}n${white}): ${yellow}" sub_yn </dev/tty || sub_yn="n"
+                  read -p " ${white}Remove CFS-C Dashboard Panel (Mainsail / Fluidd)? (${yellow}y${white}/${yellow}n${white}): ${yellow}" sub_yn </dev/tty || sub_yn="n"
                   [[ "$sub_yn" =~ ^[Yy]$ ]] && remove_cfs_integration
                 fi
                 break;;

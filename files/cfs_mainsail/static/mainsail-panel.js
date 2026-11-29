@@ -2357,29 +2357,44 @@ if (!window.__cfsHttpStartInterceptor) {
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   var baseUrl = "http://" + window.location.hostname + ":8088";
+
+  function buildSpoolmanWebUrl(cfg) {
+    var rawHost = String((cfg && cfg.spoolman_host) || "").trim();
+    if (!rawHost) return "";
+    if (/^https?:\/\//i.test(rawHost)) return rawHost.replace(/\/+$/, "");
+    var port = String((cfg && cfg.spoolman_port) || "7912").trim();
+    if (rawHost.indexOf(":") !== -1) return "http://" + rawHost;
+    return "http://" + rawHost + (port ? ":" + port : "");
+  }
+
   async function updateMainsailSpoolmanBanner() {
     try {
       var matRes = await fetch(baseUrl + "/api/materials").then(function (r) { return r.json(); });
       var cfg = (matRes && matRes.settings) || {};
       var host = String(cfg.spoolman_host || "").trim();
+      var spoolmanUrl = buildSpoolmanWebUrl(cfg);
       var root = document.querySelector("#k1c-cfs-card, .k1c-cfs-panel, [data-k1c-cfs]") || Array.from(document.querySelectorAll(".v-card")).find(function (c) { return /CFS-C|1A|1B/.test(c.textContent || ""); });
       var banner = document.getElementById("k1c-sm-banner");
-      if (!host) {
+
+      // Nicht eingerichtet -> komplett ausblenden
+      if (!host || !spoolmanUrl) {
         if (banner) banner.style.display = "none";
         return;
       }
+
       var stRes = await fetch(baseUrl + "/api/spoolman_status", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
       var slRes = await fetch(baseUrl + "/api/spoolman_slots", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
       var q = (slRes && slRes.queued) || {};
       var qMm = Object.keys(q).reduce(function (a, k) { return a + (Number(q[k]) || 0); }, 0);
       if (!root) return;
+
       if (!banner) {
         banner = document.createElement("div");
         banner.id = "k1c-sm-banner";
-        banner.style.cssText = "margin:6px 12px 2px 12px;padding:6px 10px;border-radius:6px;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer";
-        banner.onclick = function () { window.open(baseUrl + "/", "_blank"); };
+        banner.style.cssText = "margin:8px 14px 2px 14px;padding:8px 12px;border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;";
         root.insertBefore(banner, root.children[1] || root.firstChild);
       }
+
       var navTxt = (document.body && document.body.innerText) || "";
       var lCode = "en";
       if (navTxt.indexOf("KONSOLE") !== -1 || navTxt.indexOf("MASCHINE") !== -1 || navTxt.indexOf("VERLAUF") !== -1) lCode = "de";
@@ -2387,24 +2402,75 @@ if (!window.__cfsHttpStartInterceptor) {
       else if (navTxt.indexOf("CONSOLA") !== -1 || navTxt.indexOf("HISTORIAL") !== -1) lCode = "es";
       else if (navTxt.indexOf("MACCHINA") !== -1 || navTxt.indexOf("CRONOLOGIA") !== -1) lCode = "it";
       else if (navTxt.indexOf("GESCHIEDENIS") !== -1) lCode = "nl";
+
       var smDict = {
-        de: { on: "Spoolman verbunden", off: "Spoolman offline", buf: "Verbrauch wird lokal gepuffert", inbuf: "{mm} mm im Puffer", sync: "Synchronisiere {mm} mm Puffer...", slots: "Slots ↔ Spulen ↗", chk: "Pr\u00fcfen ↗" },
-        fr: { on: "Spoolman connect\u00e9", off: "Spoolman hors ligne", buf: "Consommation en tampon", inbuf: "{mm} mm en tampon", sync: "Synchronisation {mm} mm...", slots: "Slots ↔ Bobines ↗", chk: "V\u00e9rifier ↗" },
-        es: { on: "Spoolman conectado", off: "Spoolman sin conexi\u00f3n", buf: "Consumo en b\u00fafer", inbuf: "{mm} mm en b\u00fafer", sync: "Sincronizando {mm} mm...", slots: "Ranuras ↔ Bobinas ↗", chk: "Revisar ↗" },
-        it: { on: "Spoolman connesso", off: "Spoolman offline", buf: "Consumo in buffer", inbuf: "{mm} mm nel buffer", sync: "Sincronizzazione {mm} mm...", slots: "Slot ↔ Bobine ↗", chk: "Verifica ↗" },
-        nl: { on: "Spoolman verbonden", off: "Spoolman offline", buf: "Verbruik gebufferd", inbuf: "{mm} mm in buffer", sync: "Synchroniseren {mm} mm...", slots: "Slots ↔ Spoelen ↗", chk: "Controleren ↗" },
-        en: { on: "Spoolman connected", off: "Spoolman offline", buf: "Usage buffered locally", inbuf: "{mm} mm buffered", sync: "Syncing {mm} mm buffer...", slots: "Slots ↔ Spools ↗", chk: "Check ↗" }
+        de: { on: "Spoolman verbunden", off: "Spoolman offline", buf: "Verbrauch wird lokal gepuffert", inbuf: "{mm} mm im Puffer", sync: "Synchronisiere {mm} mm Puffer...", slots: "Slots ↔ Spulen ↗", openSm: "Spoolman ↗", offlineHint: "Spoolman ist aktuell nicht erreichbar" },
+        fr: { on: "Spoolman connect\u00e9", off: "Spoolman hors ligne", buf: "Consommation en tampon", inbuf: "{mm} mm en tampon", sync: "Synchronisation {mm} mm...", slots: "Slots ↔ Bobines ↗", openSm: "Spoolman ↗", offlineHint: "Spoolman est hors ligne" },
+        es: { on: "Spoolman conectado", off: "Spoolman sin conexi\u00f3n", buf: "Consumo en b\u00fafer", inbuf: "{mm} mm en b\u00fafer", sync: "Sincronizando {mm} mm...", slots: "Ranuras ↔ Bobinas ↗", openSm: "Spoolman ↗", offlineHint: "Spoolman no est\u00e1 disponible" },
+        it: { on: "Spoolman connesso", off: "Spoolman offline", buf: "Consumo in buffer", inbuf: "{mm} mm nel buffer", sync: "Sincronizzazione {mm} mm...", slots: "Slot ↔ Bobine ↗", openSm: "Spoolman ↗", offlineHint: "Spoolman non raggiungibile" },
+        nl: { on: "Spoolman verbonden", off: "Spoolman offline", buf: "Verbruik gebufferd", inbuf: "{mm} mm in buffer", sync: "Synchroniseren {mm} mm...", slots: "Slots ↔ Spoelen ↗", openSm: "Spoolman ↗", offlineHint: "Spoolman is offline" },
+        en: { on: "Spoolman connected", off: "Spoolman offline", buf: "Usage buffered locally", inbuf: "{mm} mm buffered", sync: "Syncing {mm} mm buffer...", slots: "Slots ↔ Spools ↗", openSm: "Spoolman ↗", offlineHint: "Spoolman is currently unreachable" }
       };
       var smT = smDict[lCode] || smDict.en;
-      if (stRes && stRes.online) {
-        banner.style.display = "flex"; banner.style.background = "rgba(22, 101, 52, 0.22)"; banner.style.border = "1px solid rgba(34, 197, 94, 0.45)"; banner.style.color = "#86efac";
-        banner.innerHTML = '<span><b style="color:#22c55e">●</b> ' + smT.on + ' (' + host + ')' + (qMm > 0 ? ' · ' + smT.sync.replace("{mm}", Math.round(qMm)) : '') + '</span><span style="opacity:.85;font-size:11px">' + smT.slots + '</span>';
+      var isOnline = !!(stRes && stRes.online);
+
+      banner.style.display = "flex";
+      if (isOnline) {
+        banner.style.background = "rgba(22, 101, 52, 0.22)";
+        banner.style.border = "1px solid rgba(34, 197, 94, 0.45)";
+        banner.style.color = "#86efac";
       } else {
-        banner.style.display = "flex"; banner.style.background = "rgba(153, 27, 27, 0.30)"; banner.style.border = "1px solid rgba(239, 68, 68, 0.65)"; banner.style.color = "#fca5a5";
-        banner.innerHTML = '<span><b>⚠ ' + smT.off + '</b> (' + host + ') – ' + smT.buf + (qMm > 0 ? ' (<b>' + smT.inbuf.replace("{mm}", Math.round(qMm)) + '</b>)' : '') + '</span><span style="opacity:.85;font-size:11px">' + smT.chk + '</span>';
+        banner.style.background = "rgba(153, 27, 27, 0.30)";
+        banner.style.border = "1px solid rgba(239, 68, 68, 0.65)";
+        banner.style.color = "#fca5a5";
+      }
+
+      // 1. Linker Bereich: Größere Status-Anzeige (nicht klickbar)
+      var statusSub = isOnline
+        ? host + (qMm > 0 ? " · " + smT.sync.replace("{mm}", Math.round(qMm)) : "")
+        : host + " · " + smT.buf + (qMm > 0 ? " (" + smT.inbuf.replace("{mm}", Math.round(qMm)) + ")" : "");
+
+      var statusHtml =
+        '<div style="flex:1 1 180px;min-width:0;display:flex;flex-direction:column;gap:2px;">' +
+          '<div style="font-size:13.5px;font-weight:700;line-height:1.2;display:flex;align-items:center;gap:7px;">' +
+            (isOnline
+              ? '<span style="color:#22c55e;font-size:14px;">●</span><span>' + smT.on + '</span>'
+              : '<span style="font-size:14px;">⚠</span><span>' + smT.off + '</span>') +
+          '</div>' +
+          '<div style="font-size:11px;opacity:0.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + statusSub + '</div>' +
+        '</div>';
+
+      // 2. Rechter Bereich: Zwei getrennte Buttons
+      var btnBase = "padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:600;line-height:1.2;white-space:nowrap;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.28);color:inherit;transition:background .15s,opacity .15s;";
+      var editorBtnHtml = '<button type="button" id="k1c-sm-btn-editor" style="' + btnBase + 'cursor:pointer;">' + smT.slots + '</button>';
+      var spoolmanBtnHtml = isOnline
+        ? '<button type="button" id="k1c-sm-btn-web" title="' + spoolmanUrl + '" style="' + btnBase + 'cursor:pointer;">' + smT.openSm + '</button>'
+        : '<button type="button" id="k1c-sm-btn-web" disabled title="' + smT.offlineHint + '" style="' + btnBase + 'opacity:0.4;cursor:not-allowed;pointer-events:none;">' + smT.openSm + '</button>';
+
+      banner.innerHTML =
+        statusHtml +
+        '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+          editorBtnHtml +
+          spoolmanBtnHtml +
+        '</div>';
+
+      var edBtn = banner.querySelector("#k1c-sm-btn-editor");
+      if (edBtn) {
+        edBtn.onclick = function (e) {
+          e.stopPropagation();
+          window.open(baseUrl + "/", "_blank");
+        };
+      }
+      var webBtn = banner.querySelector("#k1c-sm-btn-web");
+      if (webBtn && isOnline) {
+        webBtn.onclick = function (e) {
+          e.stopPropagation();
+          window.open(spoolmanUrl, "_blank");
+        };
       }
     } catch (e) {}
   }
   setTimeout(updateMainsailSpoolmanBanner, 2500);
   setInterval(updateMainsailSpoolmanBanner, 15000);
 })();
+

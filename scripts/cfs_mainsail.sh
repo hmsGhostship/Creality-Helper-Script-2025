@@ -46,10 +46,10 @@ install_cfs_integration() {
 
   local yn
   while true; do
-    install_msg "CFS-C Web Addon (Mainsail / Fluidd)" yn
+    install_msg "CFS-C Dashboard Panel (Mainsail / Fluidd)" yn
     case "${yn}" in
       Y|y)
-        echo "=== Starting installation of CFS-C Web Addon ==="
+        echo "=== Starting installation of CFS-C Dashboard Panel ==="
 
         local has_ms=0 has_fl=0 inst_choice="1"
         [ -f "${MAINSAIL_FOLDER}/index.html" ] && has_ms=1
@@ -99,7 +99,7 @@ install_cfs_integration() {
           fi
         fi
 
-        ok_msg "CFS-C Web Addon installed successfully!"
+        ok_msg "CFS-C Dashboard Panel installed successfully!"
         echo "Info: Restarting Klipper service..."
         restart_klipper
         if [ ! -f "/usr/data/cfs-material-editor/server.py" ] && type install_cfs_material_editor >/dev/null 2>&1; then
@@ -128,13 +128,13 @@ remove_cfs_integration() {
   [ -f "${FLUIDD_FOLDER}/k1c-cfs-panel.js" ] || [ -f "${HS_CONFIG_FOLDER}/.cfs_addon_fluidd" ] && has_fluidd=1
 
   if [ "$has_mainsail" -eq 0 ] && [ "$has_fluidd" -eq 0 ]; then
-    error_msg "CFS-C Web Addon is not installed in Mainsail or Fluidd!"
+    error_msg "CFS-C Dashboard Panel is not installed in Mainsail or Fluidd!"
     return 1
   fi
 
   local choice=""
   if [ "$has_mainsail" -eq 1 ] && [ "$has_fluidd" -eq 1 ]; then
-    echo -e " ${white}The CFS-C Web Addon is installed in both interfaces:${white}"
+    echo -e " ${white}The CFS-C Dashboard Panel is installed in both interfaces:${white}"
     echo -e "   ${yellow}1)${white} Remove from ${cyan}ALL${white} (Mainsail & Fluidd)"
     echo -e "   ${yellow}2)${white} Remove from ${cyan}Mainsail${white} only"
     echo -e "   ${yellow}3)${white} Remove from ${cyan}Fluidd${white} only"
@@ -152,7 +152,7 @@ remove_cfs_integration() {
   else
     local yn
     while true; do
-      remove_msg "CFS-C Web Addon" yn
+      remove_msg "CFS-C Dashboard Panel" yn
       case "${yn}" in
         Y|y) choice="1"; break;;
         N|n) error_msg "Deletion canceled!"; return;;
@@ -161,7 +161,7 @@ remove_cfs_integration() {
     done
   fi
 
-  echo "=== Starting removal of CFS-C Web Addon ==="
+  echo "=== Starting removal of CFS-C Dashboard Panel ==="
 
   if [ "$choice" = "1" ] || [ "$choice" = "2" ]; then
     if [ -f "${MAINSAIL_FOLDER}/index.html" ]; then
@@ -191,7 +191,7 @@ remove_cfs_integration() {
     echo -e "Info: Keeping shared Klipper backend active for the remaining web interface."
   fi
 
-  ok_msg "CFS-C Web Addon removal completed!"
+  ok_msg "CFS-C Dashboard Panel removal completed!"
   echo "Info: Restarting Klipper service..."
   restart_klipper
 }

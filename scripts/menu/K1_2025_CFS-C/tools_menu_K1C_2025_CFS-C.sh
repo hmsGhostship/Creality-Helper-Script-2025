@@ -30,8 +30,8 @@ function tools_menu_ui_k1_2025_cfs_c() {
   menu_option '13' 'Disable' 'Creality Calibration Toolbox (BED MESH)'
   hr
   subtitle '•CFS-C Mainsail/Fluidd integration:'
-  menu_option '14' 'Install' 'CFS-C Web Addon (Mainsail / Fluidd)'
-  menu_option '15' 'Remove' 'CFS-C Web Addon (Mainsail / Fluidd)'
+  menu_option '14' 'Install' 'CFS-C Dashboard Panel (Mainsail / Fluidd)'
+  menu_option '15' 'Remove' 'CFS-C Dashboard Panel (Mainsail / Fluidd)'
   hr
   subtitle '•System Recovery:'
   menu_option '16' 'Install' 'Recovery Console (reccon)'
@@ -188,7 +188,7 @@ function tools_menu_k1_2025_cfs_c() {
           fi
         fi
         if [ "$ms_done" -eq 1 ] && [ "$fl_done" -eq 1 ] && { [ -f "${MAINSAIL_FOLDER}/index.html" ] || [ -f "${FLUIDD_FOLDER}/index.html" ]; }; then
-          error_msg "CFS-C Web Addon is already installed in all web interfaces!"
+          error_msg "CFS-C Dashboard Panel is already installed in all web interfaces!"
           echo
         else
           run "install_cfs_integration" "tools_menu_ui_k1_2025_cfs_c"
@@ -197,7 +197,7 @@ function tools_menu_k1_2025_cfs_c() {
       15)
         clear
         if [ ! -f "${MAINSAIL_FOLDER}/k1c-cfs-panel.js" ] && [ ! -f "${FLUIDD_FOLDER}/k1c-cfs-panel.js" ]; then
-          error_msg "CFS-C Web Addon is not installed!"
+          error_msg "CFS-C Dashboard Panel is not installed!"
           echo
         else
           run "remove_cfs_integration" "tools_menu_ui_k1_2025_cfs_c"
