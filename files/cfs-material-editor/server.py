@@ -289,7 +289,7 @@ def sync_all_targets(data):
             con.close()
 
 SETTINGS_PATH = os.path.join(WEB_ROOT, "settings.json")
-DEFAULT_SETTINGS = {"allow_cf": False, "allow_edit_stock": False, "spoolman_host": "", "spoolman_port": 7912, "spoolman_mode": "manual"}
+DEFAULT_SETTINGS = {"allow_cf": False, "allow_edit_stock": False, "spoolman_host": "", "spoolman_port": 7912, "spoolman_mode": "manual", "show_fluidd_card": True}
 
 def _sm_url(cfg, b=None):
     b = b or {}

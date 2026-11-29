@@ -1721,7 +1721,7 @@
         });
         render(latestSlots, latestConnected);
       }
-    } catch (e) {}
+    } catch (e) {} finally { __smBannerBusy = false; }
   }
 
   function poll() {
@@ -1819,6 +1819,7 @@
     }
     const floatWrap = document.getElementById(FLOAT_ID);
     if (floatWrap) floatWrap.remove();
+    if (typeof window.__k1cTriggerSmBanner === 'function') window.__k1cTriggerSmBanner();
     return true;
   }
 
@@ -2367,7 +2368,114 @@ if (!window.__cfsHttpStartInterceptor) {
     return "http://" + rawHost + (port ? ":" + port : "");
   }
 
+    function syncFluiddSidebarLinks(matDbUrl, spoolmanUrl, isOnline, offlineHint) {
+    if (!document.querySelector(".collapsable-card") && !/fluidd/i.test(document.title || "")) return;
+    var cfsCard = document.getElementById("k1c-cfs-card");
+    if (!cfsCard || !cfsCard.parentElement) return;
+
+    var inLayoutEdit = Array.from(document.querySelectorAll("button")).some(function (b) {
+      return /VERLASSEN|EXIT|LEAVE/i.test((b.textContent || "").trim()) && b.closest(".v-toolbar, .layout-edit, header, .row");
+    });
+    var hiddenByLayout = localStorage.getItem("k1c_fluidd_links_hidden") === "1";
+
+    var card = document.getElementById("k1c-fluidd-links-card");
+    if (!card) {
+      card = document.createElement("div");
+      card.id = "k1c-fluidd-links-card";
+      card.className = "mb-2 mb-md-4 v-card v-sheet theme--dark rounded-md collapsable-card";
+      var collapsed = localStorage.getItem("k1c_fluidd_links_collapsed") === "1";
+      card.innerHTML =
+        '<header class="v-card__title collapsable-card-title card-heading" style="min-height:44px;padding:0 16px;cursor:pointer;">' +
+          '<div class="row flex-nowrap no-gutters align-center" style="width:100%;margin:0;">' +
+            '<div class="text-no-wrap col align-self-center"><span class="font-weight-light">Filament &amp; Spoolman</span></div>' +
+            '<div id="k1c-fl-status" class="col col-auto align-self-center" style="font-size:12px;font-weight:600;margin-right:8px;"></div>' +
+            '<label id="k1c-fl-edit-chk-wrap" title="Kachel anzeigen/ausblenden" style="display:none;align-items:center;margin-right:6px;cursor:pointer;">' +
+              '<input type="checkbox" id="k1c-fl-edit-chk" style="width:18px;height:18px;accent-color:#4f7df3;cursor:pointer;">' +
+            '</label>' +
+            '<button type="button" id="k1c-fl-toggle" title="Ein-/Ausklappen" style="background:none;border:none;color:inherit;cursor:pointer;display:flex;align-items:center;padding:4px;opacity:.8;">' +
+              '<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor;transition:transform .2s;transform:' + (collapsed ? 'rotate(180deg)' : 'rotate(0deg)') + ';"><path d="M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z"></path></svg>' +
+            '</button>' +
+          '</div>' +
+        '</header>' +
+        '<div id="k1c-fl-body" class="v-card__text" style="padding:14px 16px;display:' + (collapsed ? 'none' : 'flex') + ';gap:12px;flex-wrap:wrap;">' +
+          '<a id="k1c-fl-btn-matdb" target="_blank" rel="noopener" class="k1c-cfs-action" style="flex:1 1 160px;text-decoration:none;justify-content:center;">' +
+            '<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor;"><path d="M12,3C7.58,3 4,4.79 4,7C4,9.21 7.58,11 12,11C16.42,11 20,9.21 20,7C20,4.79 16.42,3 12,3M4,9V12C4,14.21 7.58,16 12,16C16.42,16 20,14.21 20,12V9C20,11.21 16.42,13 12,13C7.58,13 4,11.21 4,9M4,14V17C4,19.21 7.58,21 12,21C16.42,21 20,19.21 20,17V14C20,16.21 16.42,18 12,18C7.58,18 4,16.21 4,14Z"></path></svg>' +
+            '<span>Material DB ↗</span>' +
+          '</a>' +
+          '<a id="k1c-fl-btn-spoolman" target="_blank" rel="noopener" class="k1c-cfs-action" style="flex:1 1 160px;text-decoration:none;justify-content:center;">' +
+            '<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor;"><path d="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9Z"></path></svg>' +
+            '<span>Spoolman ↗</span>' +
+          '</a>' +
+        '</div>';
+      cfsCard.insertAdjacentElement("afterend", card);
+
+      var chk = card.querySelector("#k1c-fl-edit-chk");
+      if (chk) {
+        chk.onclick = function (ev) { ev.stopPropagation(); };
+        chk.onchange = function () {
+          localStorage.setItem("k1c_fluidd_links_hidden", chk.checked ? "0" : "1");
+          card.style.opacity = chk.checked ? "1" : "0.5";
+        };
+      }
+      var hdr = card.querySelector("header");
+      if (hdr) {
+        hdr.onclick = function (ev) {
+          if (ev.target && (ev.target.id === "k1c-fl-edit-chk" || ev.target.closest("#k1c-fl-edit-chk-wrap"))) return;
+          var body = document.getElementById("k1c-fl-body");
+          var svg = card.querySelector("#k1c-fl-toggle svg");
+          var nowCollapsed = body && body.style.display !== "none";
+          if (body) body.style.display = nowCollapsed ? "none" : "flex";
+          if (svg) svg.style.transform = nowCollapsed ? "rotate(180deg)" : "rotate(0deg)";
+          localStorage.setItem("k1c_fluidd_links_collapsed", nowCollapsed ? "1" : "0");
+        };
+      }
+    } else if (card.previousElementSibling !== cfsCard) {
+      cfsCard.insertAdjacentElement("afterend", card);
+    }
+
+    var chkWrap = document.getElementById("k1c-fl-edit-chk-wrap");
+    var chkEl = document.getElementById("k1c-fl-edit-chk");
+    if (chkWrap && chkEl) {
+      chkWrap.style.display = inLayoutEdit ? "flex" : "none";
+      chkEl.checked = !hiddenByLayout;
+    }
+    if (hiddenByLayout && !inLayoutEdit) {
+      card.style.display = "none";
+    } else {
+      card.style.display = "";
+      card.style.opacity = (hiddenByLayout && inLayoutEdit) ? "0.5" : "1";
+    }
+
+    var matBtn = document.getElementById("k1c-fl-btn-matdb");
+    if (matBtn) matBtn.href = matDbUrl;
+
+    var smBtn = document.getElementById("k1c-fl-btn-spoolman");
+    var stEl = document.getElementById("k1c-fl-status");
+    if (!spoolmanUrl) {
+      if (smBtn) smBtn.style.display = "none";
+      if (stEl) stEl.innerHTML = "";
+      return;
+    }
+
+    if (stEl) {
+      stEl.innerHTML = isOnline
+        ? '<span style="color:#22c55e;">● Online</span>'
+        : '<span style="color:#ef4444;">⚠ Offline</span>';
+    }
+    if (smBtn) {
+      smBtn.style.display = "flex";
+      smBtn.href = spoolmanUrl;
+      smBtn.style.opacity = isOnline ? "" : "0.4";
+      smBtn.style.pointerEvents = isOnline ? "" : "none";
+      smBtn.style.cursor = isOnline ? "pointer" : "not-allowed";
+      smBtn.title = isOnline ? spoolmanUrl : (offlineHint || "Spoolman offline");
+    }
+  }
+
+  var __smBannerBusy = false;
   async function updateMainsailSpoolmanBanner() {
+    if (__smBannerBusy) return;
+    __smBannerBusy = true;
     try {
       var matRes = await fetch(baseUrl + "/api/materials").then(function (r) { return r.json(); });
       var cfg = (matRes && matRes.settings) || {};
@@ -2379,6 +2487,7 @@ if (!window.__cfsHttpStartInterceptor) {
       // Nicht eingerichtet -> komplett ausblenden
       if (!host || !spoolmanUrl) {
         if (banner) banner.style.display = "none";
+        syncFluiddSidebarLinks(baseUrl + "/", "", false, "");
         return;
       }
 
@@ -2388,6 +2497,9 @@ if (!window.__cfsHttpStartInterceptor) {
       var qMm = Object.keys(q).reduce(function (a, k) { return a + (Number(q[k]) || 0); }, 0);
       if (!root) return;
 
+      banner = document.getElementById("k1c-sm-banner");
+      document.querySelectorAll("#k1c-sm-banner").forEach(function (el, idx) { if (idx > 0) el.remove(); });
+      banner = document.getElementById("k1c-sm-banner");
       if (!banner) {
         banner = document.createElement("div");
         banner.id = "k1c-sm-banner";
@@ -2413,6 +2525,7 @@ if (!window.__cfsHttpStartInterceptor) {
       };
       var smT = smDict[lCode] || smDict.en;
       var isOnline = !!(stRes && stRes.online);
+      syncFluiddSidebarLinks(baseUrl + "/", spoolmanUrl, isOnline, smT.offlineHint);
       document.querySelectorAll(".v-navigation-drawer a.v-list-item, nav a").forEach(function (navLink) {
         var txt = (navLink.textContent || "").trim();
         if (txt === "Spoolman") {
@@ -2477,9 +2590,39 @@ if (!window.__cfsHttpStartInterceptor) {
           window.open(spoolmanUrl, "_blank");
         };
       }
-    } catch (e) {}
+    } catch (e) {} finally { __smBannerBusy = false; }
   }
-  setTimeout(updateMainsailSpoolmanBanner, 2500);
+  window.__k1cTriggerSmBanner = updateMainsailSpoolmanBanner;
+  setTimeout(updateMainsailSpoolmanBanner, 900);
+  var __smBootTries = 0;
+  var __smBootTimer = setInterval(function () {
+    __smBootTries++;
+    if (document.getElementById("k1c-sm-banner") || __smBootTries > 15) {
+      clearInterval(__smBootTimer);
+      return;
+    }
+    updateMainsailSpoolmanBanner();
+  }, 700);
   setInterval(updateMainsailSpoolmanBanner, 15000);
+  setInterval(function () {
+    var card = document.getElementById("k1c-fluidd-links-card");
+    if (!card) return;
+    var inEdit = Array.from(document.querySelectorAll("button")).some(function (b) {
+      return /VERLASSEN|EXIT|LEAVE/i.test((b.textContent || "").trim()) && b.closest(".v-toolbar, .layout-edit, header, .row");
+    });
+    var hidden = localStorage.getItem("k1c_fluidd_links_hidden") === "1";
+    var chkWrap = document.getElementById("k1c-fl-edit-chk-wrap");
+    var chkEl = document.getElementById("k1c-fl-edit-chk");
+    if (chkWrap && chkEl) {
+      chkWrap.style.display = inEdit ? "flex" : "none";
+      chkEl.checked = !hidden;
+    }
+    if (hidden && !inEdit) {
+      card.style.display = "none";
+    } else {
+      card.style.display = "";
+      card.style.opacity = (hidden && inEdit) ? "0.5" : "1";
+    }
+  }, 350);
 })();
 
