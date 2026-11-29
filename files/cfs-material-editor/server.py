@@ -427,11 +427,51 @@ def load_settings():
             pass
     return cfg
 
+def _sync_spoolman_nav(cfg):
+    try:
+        nav_path = "/usr/data/printer_data/config/.theme/navi.json"
+        if not os.path.isdir("/usr/data/printer_data/config"):
+            return
+        os.makedirs(os.path.dirname(nav_path), exist_ok=True)
+        items = []
+        if os.path.exists(nav_path):
+            try:
+                loaded = json.load(open(nav_path, "r", encoding="utf-8"))
+                if isinstance(loaded, list):
+                    items = [x for x in loaded if isinstance(x, dict) and str(x.get("title", "")).strip().lower() != "spoolman"]
+            except Exception:
+                items = []
+        h = str((cfg or {}).get("spoolman_host", "") or "").strip().replace("http://", "").replace("https://", "").split("/")[0].strip()
+        pt = str((cfg or {}).get("spoolman_port", 7912) or "7912").strip()
+        if ":" in h:
+            h, pt = h.rsplit(":", 1)
+        if h:
+            href = f"http://{h}:{pt}" if pt else f"http://{h}"
+            sm_entry = {
+                "title": "Spoolman",
+                "href": href,
+                "target": "_blank",
+                "icon": "M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9Z"
+            }
+            mat_idx = next((i for i, x in enumerate(items) if str(x.get("title", "")).strip().lower() == "material db"), -1)
+            if mat_idx >= 0:
+                items.insert(mat_idx + 1, sm_entry)
+            else:
+                items.append(sm_entry)
+        if items:
+            with open(nav_path, "w", encoding="utf-8") as f:
+                json.dump(items, f, indent=2)
+        elif os.path.exists(nav_path):
+            os.remove(nav_path)
+    except Exception:
+        pass
+
 def save_settings(cfg):
     data = dict(DEFAULT_SETTINGS)
     data.update(cfg or {})
     with open(SETTINGS_PATH, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
+    _sync_spoolman_nav(data)
     return data
 
 def load_db():
@@ -983,6 +1023,7 @@ def _start_spoolman_slot_watcher():
     threading.Thread(target=_w, daemon=True).start()
 
 if __name__ == "__main__":
+    _sync_spoolman_nav(load_settings())
     ensure_moonraker_spoolman()
     _start_gcode_ascii_watcher()
     _start_spoolman_slot_watcher()
