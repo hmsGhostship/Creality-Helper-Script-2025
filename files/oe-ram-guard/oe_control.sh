@@ -1,6 +1,6 @@
 #!/bin/sh
-MIN_RAM_START=20
-MIN_RAM_STOP=4
+MIN_RAM_START=28
+MIN_RAM_STOP=12
 OE_SERVICE=$(ls /usr/apps/etc/init.d/*octo* /etc/init.d/*octo* 2>/dev/null | head -n 1)
 GUARD_FLAG="/usr/data/oe-ram-guard/guard.enabled"
 SYS_CFG="/usr/data/printer_data/config/octoeverywhere-system.cfg"
