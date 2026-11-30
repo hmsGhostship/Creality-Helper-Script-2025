@@ -30,7 +30,7 @@ case "$1" in
     [ -n "$OE_SERVICE" ] && "$OE_SERVICE" start now >/dev/null 2>&1
     sleep 2; sync_klipper_state ;;
   off)
-    stop_oe; sync_klipper_state ;;
+    stop_oe; sleep 1; sync_klipper_state ;;
   boot)
     WANT_OE="${3:-1}"
     if [ "$WANT_OE" -eq 1 ]; then
