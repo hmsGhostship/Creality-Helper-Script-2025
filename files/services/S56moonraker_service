@@ -21,6 +21,16 @@ start() {
         # then land mode 600 and print start fails with XD5027 "Unable to open file".
         umask 022
 
+        # Wait up to 15s for network route at boot so Moonraker components (e.g. Spoolman) can connect
+        WAIT_NET=0
+        while [ $WAIT_NET -lt 15 ]; do
+          if ip route 2>/dev/null | grep -q "^default"; then
+            break
+          fi
+          sleep 1
+          WAIT_NET=$((WAIT_NET + 1))
+        done
+
         export PATH="/opt/bin:/opt/sbin:$PATH"
         HOME=/root /opt/bin/git config --global --add safe.directory '*' >/dev/null 2>&1
 
