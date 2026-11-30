@@ -160,12 +160,36 @@ EOF
         cat << EOF > "$OCTO_INIT_SCRIPT"
 #!/bin/sh
 
+VARS_FILE="${PRINTER_DATA_FOLDER}/config/variables.cfg"
+
+get_or_init_oe_enabled() {
+  if [ ! -f "\$VARS_FILE" ]; then
+    mkdir -p "\$(dirname "\$VARS_FILE")"
+    printf "[Variables]\n" > "\$VARS_FILE"
+  elif ! grep -q "^\[Variables\]" "\$VARS_FILE" 2>/dev/null; then
+    sed -i '1i [Variables]' "\$VARS_FILE"
+  fi
+
+  if ! grep -Eq "^oe_enabled[[:space:]]*=" "\$VARS_FILE" 2>/dev/null; then
+    printf "oe_enabled = 0\n" >> "\$VARS_FILE"
+    echo "0"
+    return
+  fi
+
+  awk -F'=' '/^oe_enabled[[:space:]]*=/ {gsub(/[[:space:]]/, "", \$2); print \$2; exit}' "\$VARS_FILE"
+}
+
 case "\$1" in
   start)
+    OE_STATE=\$(get_or_init_oe_enabled)
+    if [ "\$2" != "now" ] && [ "\$OE_STATE" != "1" ]; then
+      echo "OctoEverywhere bleibt beim Booten deaktiviert (oe_enabled = \$OE_STATE)."
+      exit 0
+    fi
     echo "Starting OctoEverywhere Daemon..."
     sed -i '/octoeverywhere-system\.cfg/d' "$MOONRAKER_CFG" 2>/dev/null || true
     rm -f "${PRINTER_DATA_FOLDER}/config/octoeverywhere-system.cfg" 2>/dev/null || true
-    nohup /bin/sh -c '[ "\$1" != "now" ] && sleep 20; cd $OCTOEVERYWHERE_FOLDER && PYTHONPATH=$OCTOEVERYWHERE_FOLDER exec $active_python -m moonraker_octoeverywhere "$B64_ARGS" > ${PRINTER_DATA_FOLDER}/logs/octoeverywhere.log 2>&1' _ "\$2" </dev/null >/dev/null 2>&1 &
+    nohup /bin/sh -c '[ "\$1" != "now" ] && sleep 20; cd $OCTOEVERYWHERE_FOLDER && MALLOC_ARENA_MAX=2 PYTHONMALLOC=malloc PYTHONOPTIMIZE=2 PYTHONPATH=$OCTOEVERYWHERE_FOLDER exec $active_python -m moonraker_octoeverywhere "$B64_ARGS" > ${PRINTER_DATA_FOLDER}/logs/octoeverywhere.log 2>&1' _ "\$2" </dev/null >/dev/null 2>&1 &
     ;;
   stop)
     echo "Stopping OctoEverywhere..."
