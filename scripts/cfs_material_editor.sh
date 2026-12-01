@@ -10,8 +10,8 @@ function cfs_material_editor_message(){
   title 'CFS-C Material Database Editor (port 8088)' "${yellow}"
   inner_line
   hr
-  echo -e " │ ${cyan}Web UI to add, clone & edit custom filament profiles in       ${white}│"
-  echo -e " │ ${cyan}Creality's material_database.json (port 8088).                ${white}│"
+  echo -e " │ ${cyan}Web UI to add, clone & edit custom filament profiles in        ${white}│"
+  echo -e " │ ${cyan}Creality's material_database.json (port 8088).                 ${white}│"
   hr
   bottom_line
 }
@@ -99,6 +99,7 @@ if os.path.isfile(db_path):
 case "$1" in
   start)
     sync_ip &
+    export MALLOC_ARENA_MAX=2 PYTHONOPTIMIZE=1
     start-stop-daemon -S -b -m -p "$PIDFILE" -x "$PY_BIN" -- /usr/data/cfs-material-editor/server.py
     ;;
   stop)

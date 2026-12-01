@@ -613,13 +613,17 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(bat)
             return
         if p == "/api/export":
-            with open(DB_PATH, "rb") as f: raw = f.read()
+            import shutil, gc
+            sz = os.path.getsize(DB_PATH)
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Content-Disposition", 'attachment; filename="material_database.json"')
-            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Content-Length", str(sz))
             self.end_headers()
-            self.wfile.write(raw)
+            with open(DB_PATH, "rb") as f:
+                shutil.copyfileobj(f, self.wfile, length=16384)
+            gc.collect()
             return
         if p == "/i18n.js":
             js_p = os.path.join(WEB_ROOT, "i18n.js")
