@@ -105,20 +105,27 @@ def _sanitize_obj_ascii(raw_name):
     s = _re.sub(r"[^A-Za-z0-9_-]+", "_", s).strip("_")
     return s or "object"
 
-def _sanitize_gcode_bytes(raw_bytes):
+_EXCL_PAT = _re.compile(r'^((?:EXCLUDE_OBJECT(?:_DEFINE|_START|_END)?)\b[^\r\n]*?\bNAME=)("[^"]*"|\S+)')
+
+def _sanitize_gcode_file(src_path, dst_path):
+    changed = False
     try:
-        txt = raw_bytes.decode("utf-8", errors="replace")
-        pat = _re.compile(r'(?m)^((?:EXCLUDE_OBJECT(?:_DEFINE|_START|_END)?)\b[^\r\n]*?\bNAME=)("[^"]*"|\S+)')
-        new_txt = pat.sub(lambda m: m.group(1) + _sanitize_obj_ascii(m.group(2)), txt)
-        if new_txt != txt:
-            return new_txt.encode("utf-8")
+        with open(src_path, "rb") as fin, open(dst_path, "wb") as fout:
+            for raw_line in fin:
+                if raw_line.startswith(b"EXCLUDE_OBJECT"):
+                    line = raw_line.decode("utf-8", errors="replace")
+                    new_line = _EXCL_PAT.sub(lambda m: m.group(1) + _sanitize_obj_ascii(m.group(2)), line)
+                    if new_line != line:
+                        changed = True
+                        fout.write(new_line.encode("utf-8"))
+                        continue
+                fout.write(raw_line)
     except Exception:
         pass
-    return raw_bytes
-
+    return changed
 
 def _start_gcode_ascii_watcher():
-    import threading, time
+    import threading, time, gc
     def _loop():
         seen = {}
         gdir = "/usr/data/printer_data/gcodes"
@@ -126,7 +133,7 @@ def _start_gcode_ascii_watcher():
             try:
                 if os.path.isdir(gdir):
                     for fn in os.listdir(gdir):
-                        if not fn.lower().endswith((".gcode", ".gco", ".g")):
+                        if not fn.lower().endswith((".gcode", ".gco", ".g")) or fn.endswith(".tmp_ascii"):
                             continue
                         fp = os.path.join(gdir, fn)
                         try:
@@ -136,92 +143,140 @@ def _start_gcode_ascii_watcher():
                         sig = (st.st_mtime_ns, st.st_size)
                         if seen.get(fp) == sig:
                             continue
-                        with open(fp, "rb") as f:
-                            raw = f.read()
-                        clean = _sanitize_gcode_bytes(raw)
-                        if clean != raw:
-                            tmp = fp + ".tmp_ascii"
-                            with open(tmp, "wb") as f:
-                                f.write(clean)
+                        tmp = fp + ".tmp_ascii"
+                        if _sanitize_gcode_file(fp, tmp):
                             os.replace(tmp, fp)
                             st = os.stat(fp)
                             sig = (st.st_mtime_ns, st.st_size)
+                        elif os.path.exists(tmp):
+                            os.remove(tmp)
                         seen[fp] = sig
+                        gc.collect()
             except Exception:
                 pass
-            time.sleep(0.4)
+            time.sleep(2.0)
     t = threading.Thread(target=_loop, daemon=True)
     t.start()
 
 def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
+    import gc, tempfile, http.client
     from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
     ctype = handler.headers.get("Content-Type", "")
     clen = int(handler.headers.get("Content-Length", "0") or "0")
-    body = handler.rfile.read(clen)
     sp = urlsplit(handler.path or target_path)
     qs = parse_qs(sp.query, keep_blank_values=True)
     q_print = any(v.strip().lower() in ("true", "1", "yes") for v in qs.get("print", []))
     want_print = q_print
     uploaded_name = ""
-    gcode_bytes = b""
     should_intercept = _PENDING_ORCA_PRINT.get("enabled", True)
-    m = _re.search(r'boundary=([^;]+)', ctype)
-    if m:
-        boundary = m.group(1).strip().strip('"').encode("utf-8")
-        delim = b"--" + boundary
-        parts = body.split(delim)
-        for part in parts:
-            if b"\r\n\r\n" not in part:
-                continue
-            hdr_raw, val = part.split(b"\r\n\r\n", 1)
-            hdr_str = hdr_raw.decode("utf-8", errors="ignore")
-            fn_m = _re.search(r'filename="([^"]+)"', hdr_str)
-            if fn_m:
-                uploaded_name = fn_m.group(1)
-                raw_val = val[:-2] if val.endswith(b"\r\n") else val
-                if uploaded_name.lower().endswith((".gcode", ".gco", ".g")):
-                    raw_val = _sanitize_gcode_bytes(raw_val)
-                    val = raw_val + (b"\r\n" if val.endswith(b"\r\n") else b"")
-                gcode_bytes = raw_val
-            if 'name="print"' in hdr_str:
-                if val.rstrip(b"\r\n").strip().lower() in (b"true", b"1", b"yes"):
-                    want_print = True
-        should_intercept = _PENDING_ORCA_PRINT.get("enabled", True) or (not _cfs_has_matching_materials(gcode_bytes))
-        new_parts = []
-        for part in parts:
-            if b"\r\n\r\n" not in part:
-                new_parts.append(part)
-                continue
-            hdr_raw, val = part.split(b"\r\n\r\n", 1)
-            hdr_str = hdr_raw.decode("utf-8", errors="ignore")
-            if 'name="print"' in hdr_str:
-                if want_print and should_intercept:
-                    val = b"false\r\n"
-                new_parts.append(hdr_raw + b"\r\n\r\n" + val)
-            else:
-                new_parts.append(part)
-        body = delim.join(new_parts)
-    if q_print and should_intercept:
-        qs["print"] = ["false"]
-    fwd_path = urlunsplit(("", "", sp.path or target_path, urlencode(qs, doseq=True), ""))
-    req = _ureq.Request("http://localhost:7126" + fwd_path, data=body, method="POST")
-    if ctype:
-        req.add_header("Content-Type", ctype)
-    with _ureq.urlopen(req, timeout=60) as resp:
-        st, rbody, rct = resp.status, resp.read(), resp.headers.get("Content-Type", "application/json")
-    if want_print and should_intercept and st in (200, 201):
-        try:
-            rj = json.loads(rbody.decode("utf-8", errors="ignore"))
-            fn = rj.get("item", {}).get("path") or uploaded_name
-        except Exception:
-            fn = uploaded_name
-        if fn:
-            _PENDING_ORCA_PRINT["filename"] = fn
-    handler.send_response(st)
-    handler.send_header("Content-Type", rct)
-    handler.send_header("Content-Length", str(len(rbody)))
-    handler.end_headers()
-    handler.wfile.write(rbody)
+
+    tmp_in = tempfile.NamedTemporaryFile(dir="/usr/data", prefix=".cfs_up_in_", delete=False)
+    tmp_out = tempfile.NamedTemporaryFile(dir="/usr/data", prefix=".cfs_up_out_", delete=False)
+    in_path, out_path = tmp_in.name, tmp_out.name
+    tmp_out.close()
+    try:
+        rem = clen
+        while rem > 0:
+            chunk = handler.rfile.read(min(65536, rem))
+            if not chunk:
+                break
+            tmp_in.write(chunk)
+            rem -= len(chunk)
+        tmp_in.close()
+
+        m = _re.search(r'boundary=([^;]+)', ctype)
+        if m:
+            boundary = m.group(1).strip().strip('"').encode("utf-8")
+            delim = b"--" + boundary
+            with open(in_path, "rb") as fin:
+                raw_all = fin.read()
+            parts = raw_all.split(delim)
+            del raw_all
+            gc.collect()
+
+            for part in parts:
+                if b"\r\n\r\n" not in part:
+                    continue
+                hdr_raw, val = part.split(b"\r\n\r\n", 1)
+                hdr_str = hdr_raw.decode("utf-8", errors="ignore")
+                fn_m = _re.search(r'filename="([^"]+)"', hdr_str)
+                if fn_m:
+                    uploaded_name = fn_m.group(1)
+                    raw_val = val[:-2] if val.endswith(b"\r\n") else val
+                    head_tail = raw_val[:131072] + b"\n" + raw_val[-131072:]
+                    should_intercept = _PENDING_ORCA_PRINT.get("enabled", True) or (not _cfs_has_matching_materials(head_tail))
+                if 'name="print"' in hdr_str:
+                    if val.rstrip(b"\r\n").strip().lower() in (b"true", b"1", b"yes"):
+                        want_print = True
+
+            with open(out_path, "wb") as fout:
+                for idx, part in enumerate(parts):
+                    if idx > 0:
+                        fout.write(delim)
+                    if b"\r\n\r\n" not in part:
+                        fout.write(part)
+                        continue
+                    hdr_raw, val = part.split(b"\r\n\r\n", 1)
+                    hdr_str = hdr_raw.decode("utf-8", errors="ignore")
+                    if 'name="print"' in hdr_str and want_print and should_intercept:
+                        fout.write(hdr_raw + b"\r\n\r\nfalse\r\n")
+                    elif _re.search(r'filename="([^"]+)"', hdr_str) and uploaded_name.lower().endswith((".gcode", ".gco", ".g")):
+                        fout.write(hdr_raw + b"\r\n\r\n")
+                        has_crlf = val.endswith(b"\r\n")
+                        raw_val = val[:-2] if has_crlf else val
+                        g_in = out_path + ".gin"
+                        g_out = out_path + ".gout"
+                        with open(g_in, "wb") as gf:
+                            gf.write(raw_val)
+                        del raw_val, val
+                        gc.collect()
+                        use_f = g_out if _sanitize_gcode_file(g_in, g_out) else g_in
+                        with open(use_f, "rb") as gf:
+                            shutil.copyfileobj(gf, fout, length=65536)
+                        if has_crlf:
+                            fout.write(b"\r\n")
+                        for tf in (g_in, g_out):
+                            if os.path.exists(tf):
+                                os.remove(tf)
+                    else:
+                        fout.write(part)
+            del parts
+            gc.collect()
+        else:
+            os.replace(in_path, out_path)
+
+        if q_print and should_intercept:
+            qs["print"] = ["false"]
+        fwd_path = urlunsplit(("", "", sp.path or target_path, urlencode(qs, doseq=True), ""))
+        out_sz = os.path.getsize(out_path)
+        conn = http.client.HTTPConnection("127.0.0.1", 7126, timeout=60)
+        headers = {"Content-Length": str(out_sz)}
+        if ctype:
+            headers["Content-Type"] = ctype
+        conn.request("POST", fwd_path, body=open(out_path, "rb"), headers=headers)
+        resp = conn.getresponse()
+        st, rbody, rct = resp.status, resp.read(), resp.getheader("Content-Type", "application/json")
+        conn.close()
+
+        if want_print and should_intercept and st in (200, 201):
+            try:
+                rj = json.loads(rbody.decode("utf-8", errors="ignore"))
+                fn = rj.get("item", {}).get("path") or uploaded_name
+            except Exception:
+                fn = uploaded_name
+            if fn:
+                _PENDING_ORCA_PRINT["filename"] = fn
+        handler.send_response(st)
+        handler.send_header("Content-Type", rct)
+        handler.send_header("Content-Length", str(len(rbody)))
+        handler.end_headers()
+        handler.wfile.write(rbody)
+    finally:
+        for tf in (in_path, out_path):
+            if os.path.exists(tf):
+                try: os.remove(tf)
+                except Exception: pass
+        gc.collect()
 
 #!/usr/bin/env python3
 import copy, json, os, shutil, tempfile
