@@ -241,7 +241,7 @@ function set_paths() {
   
   # CFS Mainsail integration #
   SOURCE_CFS_WEB_UI="${HS_FILES}/cfs_mainsail"
-  CFS_WEB_UI_JS="${SOURCE_CFS_WEB_UI}/static/mainsail-panel.js"
+  CFS_WEB_UI_JS="${SOURCE_CFS_WEB_UI}/static/k1c-cfs-panel.js"
   CFS_WEB_UI_SOURCE_JS="${SOURCE_CFS_WEB_UI}/cfs-overrides.json"
   CFS_WEB_UI_SOURCE_PY="${SOURCE_CFS_WEB_UI}/klipper/cfs_material_db.py"
   CFS_WEB_UI_TARGET_JS="${HS_CONFIG_FOLDER}/cfs-overrides.json"

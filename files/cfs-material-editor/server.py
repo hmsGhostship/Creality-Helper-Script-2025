@@ -1,6 +1,6 @@
 import threading
 
-import json, os, sqlite3, re as _re, urllib.request as _ureq
+import json, os, sqlite3, re as _re, urllib.request as _ureq, time
 
 _GATE_STATE_FILE = "/usr/data/printer_data/database/cfs_gate_state.json"
 def _load_gate_enabled():
@@ -929,13 +929,15 @@ def _auto_match_spool_for_slot(sl, spools):
         used_first = [x for x in lst if float(x.get("used_weight") or 0) > 0 and float(x.get("remaining_weight") or 0) > 5]
         chosen = next(iter(used_first)) if used_first else next(iter(lst))
         return chosen.get("id")
-    # 1. Treffer über Lot-Nr / Kommentar mit Creality-Material-ID + Farbe
+    # 1. Treffer über Lot-Nr / Spulen- oder Filament-Kommentar mit Creality-Material-ID + Farbe
     if sl_id:
         id_hits = []
         for sp in spools:
             lot = str(sp.get("lot_nr") or "")
             com = str(sp.get("comment") or "")
-            if sl_id in (lot, com) or f"#{sl_id}" in com or f"id:{sl_id}" in com.lower():
+            f_com = str(((sp.get("filament") or {}).get("comment")) or "")
+            all_meta = f"{lot} {com} {f_com}"
+            if sl_id in all_meta or f"#{sl_id}" in all_meta or f"id:{sl_id}" in all_meta.lower():
                 if not sl_col or not sp.get("_hex") or sp.get("_hex") == sl_col:
                     id_hits.append(sp)
         best_id = _pick_best(id_hits)
@@ -1013,6 +1015,12 @@ def get_spoolman_slots_state():
                 aid = _auto_match_spool_for_slot(sl_d, raw_spools) if sl_d.get("enable") == 1 else None
                 s_item["resolved_id"] = aid or ""
                 s_item["mode"] = "auto" if aid else "none"
+                rid_str = str(s_item.get("resolved_id") or "")
+                if rid_str.isdigit():
+                    sp_obj = next((x for x in raw_spools if str(x.get("id")) == rid_str), None)
+                    if sp_obj:
+                        s_item["remaining_weight"] = sp_obj.get("remaining_weight")
+                        s_item["initial_weight"] = sp_obj.get("initial_weight")
     except Exception as e:
         return {"ok": True, "slots": slots, "spools": [], "slot_map": smap, "queued": _load_sm_queue(), "error": str(e)}
     return {"ok": True, "slots": slots, "spools": spools, "slot_map": smap, "queued": _load_sm_queue()}
