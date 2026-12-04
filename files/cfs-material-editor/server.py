@@ -997,7 +997,9 @@ def get_spoolman_slots_state():
             f = sp.get("filament") or {}
             rem = sp.get("remaining_weight")
             rem_s = f" ({int(round(rem))}g)" if isinstance(rem, (int, float)) else ""
-            spools.append({"id": sp.get("id"), "label": f"#{sp.get('id')} {(f.get('vendor') or {}).get('name','')} {f.get('name','')}{rem_s}".strip()})
+            loc = str(sp.get("location") or f.get("location") or "").strip()
+            loc_s = f" [{loc}]" if loc else ""
+            spools.append({"id": sp.get("id"), "label": f"#{sp.get('id')} {(f.get('vendor') or {}).get('name','')} {f.get('name','')}{rem_s}{loc_s}".strip()})
         con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
         row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
         con.close()
