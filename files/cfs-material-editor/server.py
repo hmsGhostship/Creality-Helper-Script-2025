@@ -30,10 +30,10 @@ def _cfs_color_to_hex(val):
     s = _re.sub(r"[^0-9A-F]", "", s)
     return s[-6:] if len(s) >= 6 else ""
 
-def _cfs_match_and_cmds(gcode_bytes):
+def _cfs_has_matching_materials(gcode_bytes):
     try:
-        head = (gcode_bytes[:131072] + b"\n" + gcode_bytes[-131072:]).decode("utf-8", errors="ignore")
-        types, colors, used_mm, used_g, fil_hdr = [], [], [], [], []
+        head = (gcode_bytes[:131072] + b"\\n" + gcode_bytes[-131072:]).decode("utf-8", errors="ignore")
+        types, colors, used_mm, used_g = [], [], [], []
         for line in head.splitlines():
             if line.startswith("; filament_type ="):
                 types = [t.strip().upper().replace("-", "") for t in line.split("=", 1)[1].split(";")]
@@ -44,15 +44,9 @@ def _cfs_match_and_cmds(gcode_bytes):
                 used_mm = [float(x.strip() or 0) for x in line.split("=", 1)[1].split(";")]
             elif line.startswith("; filament_used_g ="):
                 used_g = [float(x.strip() or 0) for x in line.split("=", 1)[1].split(";")]
-            elif line.startswith("; filament:"):
-                fil_hdr = [int(x.strip()) - 1 for x in _re.split(r"[;,\s]+", line.split(":", 1)[1].strip()) if x.strip().isdigit() and int(x.strip()) > 0]
         used = [i for i, mm in enumerate(used_mm) if mm > 0.01]
-        if not used and fil_hdr:
-            for n in fil_hdr:
-                if n not in used:
-                    used.append(n)
         if not used:
-            used = sorted({int(m.group(1)) for m in _re.finditer(r"(?m)^T([0-9]+)\b", head)})
+            used = sorted({int(m.group(1)) for m in _re.finditer(r'(?m)^T([0-3])', head)})
         if not used:
             used = [0]
         def _base_mat(m):
@@ -73,14 +67,14 @@ def _cfs_match_and_cmds(gcode_bytes):
             c = colors[t] if t < len(colors) else (colors[0] if colors else "")
             g_req = used_g[t] if t < len(used_g) else ((used_mm[t] * 0.00298) if t < len(used_mm) else 0.0)
             if m:
-                reqs.append((t, _base_mat(m), c, float(g_req or 0.0)))
+                reqs.append((_base_mat(m), c, float(g_req or 0.0)))
         if not reqs:
-            return True, []
+            return True
         con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
         row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
         con.close()
         if not row:
-            return False, []
+            return False
         raw_boxes = json.loads(row[0])
         sm_rem = {}
         try:
@@ -95,34 +89,582 @@ def _cfs_match_and_cmds(gcode_bytes):
             bdata = raw_boxes.get(bid)
             if not isinstance(bdata, dict):
                 continue
-            bnum = int(bid.lstrip("T") or "1")
+            bnum = bid.lstrip("T") or "1"
             for idx, sl in enumerate(bdata.get("list", [])):
                 if sl.get("enable") == 1 and str(sl.get("type", "")).strip():
                     sid = f"{bnum}{chr(65 + idx)}"
-                    tn = (bnum - 1) * 4 + idx
-                    avail.append([_base_mat(sl.get("type", "")), _cfs_color_to_hex(sl.get("color", "")), sm_rem.get(sid), tn])
+                    avail.append([_base_mat(sl.get("type", "")), _cfs_color_to_hex(sl.get("color", "")), sm_rem.get(sid)])
         pool = [list(x) for x in avail]
-        cmds = []
-        for rt, rm, rc, rg in reqs:
-            hit = next((i for i, (am, ac, arem, atn) in enumerate(pool) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
+        for rm, rc, rg in reqs:
+            hit = next((i for i, (am, ac, arem) in enumerate(pool) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
             if hit is not None:
-                cmds.append(f"BOX_MODIFY_TN T{rt}=T{pool[hit][3]}")
                 if pool[hit][2] is not None and rg > 0:
                     pool[hit][2] -= rg
                 continue
-            same_idx = next((i for i, (am, ac, arem, atn) in enumerate(avail) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
+            same_idx = next((i for i, (am, ac, arem) in enumerate(avail) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
             if same_idx is not None:
-                cmds.append(f"BOX_MODIFY_TN T{rt}=T{avail[same_idx][3]}")
                 if avail[same_idx][2] is not None and rg > 0:
                     avail[same_idx][2] -= rg
                 continue
-            return False, []
-        return True, cmds
+            return False
+        return True
     except Exception:
-        return True, []
+        return True
 
-def _cfs_has_matching_materials(gcode_bytes):
-    return bool(_cfs_match_and_cmds(gcode_bytes)[0])
+
+
+def _sanitize_obj_ascii(raw_name):
+    import unicodedata
+    s = raw_name.strip().strip('"').strip("'")
+    for k, v in (("ä","ae"),("ö","oe"),("ü","ue"),("Ä","Ae"),("Ö","Oe"),("Ü","Ue"),("ß","ss")):
+        s = s.replace(k, v)
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
+    s = _re.sub(r"[^A-Za-z0-9_-]+", "_", s).strip("_")
+    return s or "object"
+
+_EXCL_PAT = _re.compile(r'^((?:EXCLUDE_OBJECT(?:_DEFINE|_START|_END)?)\b[^\r\n]*?\bNAME=)("[^"]*"|\S+)')
+
+def _sanitize_gcode_file(src_path, dst_path):
+    changed = False
+    try:
+        with open(src_path, "rb") as fin, open(dst_path, "wb") as fout:
+            for raw_line in fin:
+                if raw_line.startswith(b"EXCLUDE_OBJECT"):
+                    line = raw_line.decode("utf-8", errors="replace")
+                    new_line = _EXCL_PAT.sub(lambda m: m.group(1) + _sanitize_obj_ascii(m.group(2)), line)
+                    if new_line != line:
+                        changed = True
+                        fout.write(new_line.encode("utf-8"))
+                        continue
+                fout.write(raw_line)
+    except Exception:
+        pass
+    return changed
+
+def _start_gcode_ascii_watcher():
+    import threading, time, gc
+    def _loop():
+        seen = {}
+        gdir = "/usr/data/printer_data/gcodes"
+        while True:
+            try:
+                if os.path.isdir(gdir):
+                    for fn in os.listdir(gdir):
+                        if not fn.lower().endswith((".gcode", ".gco", ".g")) or fn.endswith(".tmp_ascii"):
+                            continue
+                        fp = os.path.join(gdir, fn)
+                        try:
+                            st = os.stat(fp)
+                        except Exception:
+                            continue
+                        sig = (st.st_mtime_ns, st.st_size)
+                        if seen.get(fp) == sig:
+                            continue
+                        tmp = fp + ".tmp_ascii"
+                        if _sanitize_gcode_file(fp, tmp):
+                            os.replace(tmp, fp)
+                            st = os.stat(fp)
+                            sig = (st.st_mtime_ns, st.st_size)
+                        elif os.path.exists(tmp):
+                            os.remove(tmp)
+                        seen[fp] = sig
+                        gc.collect()
+            except Exception:
+                pass
+            time.sleep(2.0)
+    t = threading.Thread(target=_loop, daemon=True)
+    t.start()
+
+def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
+    import gc, tempfile, http.client
+    from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+    ctype = handler.headers.get("Content-Type", "")
+    clen = int(handler.headers.get("Content-Length", "0") or "0")
+    sp = urlsplit(handler.path or target_path)
+    qs = parse_qs(sp.query, keep_blank_values=True)
+    q_print = any(v.strip().lower() in ("true", "1", "yes") for v in qs.get("print", []))
+    want_print = q_print
+    uploaded_name = ""
+    should_intercept = _PENDING_ORCA_PRINT.get("enabled", True)
+
+    tmp_in = tempfile.NamedTemporaryFile(dir="/usr/data", prefix=".cfs_up_in_", delete=False)
+    tmp_out = tempfile.NamedTemporaryFile(dir="/usr/data", prefix=".cfs_up_out_", delete=False)
+    in_path, out_path = tmp_in.name, tmp_out.name
+    tmp_out.close()
+    try:
+        rem = clen
+        while rem > 0:
+            chunk = handler.rfile.read(min(65536, rem))
+            if not chunk:
+                break
+            tmp_in.write(chunk)
+            rem -= len(chunk)
+        tmp_in.close()
+
+        m = _re.search(r'boundary=([^;]+)', ctype)
+        if m:
+            boundary = m.group(1).strip().strip('"').encode("utf-8")
+            delim = b"--" + boundary
+            with open(in_path, "rb") as fin:
+                raw_all = fin.read()
+            parts = raw_all.split(delim)
+            del raw_all
+            gc.collect()
+
+            for part in parts:
+                if b"\r\n\r\n" not in part:
+                    continue
+                hdr_raw, val = part.split(b"\r\n\r\n", 1)
+                hdr_str = hdr_raw.decode("utf-8", errors="ignore")
+                fn_m = _re.search(r'filename="([^"]+)"', hdr_str)
+                if fn_m:
+                    uploaded_name = fn_m.group(1)
+                    raw_val = val[:-2] if val.endswith(b"\r\n") else val
+                    head_tail = raw_val[:131072] + b"\n" + raw_val[-131072:]
+                    should_intercept = _PENDING_ORCA_PRINT.get("enabled", True) or (not _cfs_has_matching_materials(head_tail))
+                if 'name="print"' in hdr_str:
+                    if val.rstrip(b"\r\n").strip().lower() in (b"true", b"1", b"yes"):
+                        want_print = True
+
+            with open(out_path, "wb") as fout:
+                for idx, part in enumerate(parts):
+                    if idx > 0:
+                        fout.write(delim)
+                    if b"\r\n\r\n" not in part:
+                        fout.write(part)
+                        continue
+                    hdr_raw, val = part.split(b"\r\n\r\n", 1)
+                    hdr_str = hdr_raw.decode("utf-8", errors="ignore")
+                    if 'name="print"' in hdr_str and want_print and should_intercept:
+                        fout.write(hdr_raw + b"\r\n\r\nfalse\r\n")
+                    elif _re.search(r'filename="([^"]+)"', hdr_str) and uploaded_name.lower().endswith((".gcode", ".gco", ".g")):
+                        fout.write(hdr_raw + b"\r\n\r\n")
+                        has_crlf = val.endswith(b"\r\n")
+                        raw_val = val[:-2] if has_crlf else val
+                        g_in = out_path + ".gin"
+                        g_out = out_path + ".gout"
+                        with open(g_in, "wb") as gf:
+                            gf.write(raw_val)
+                        del raw_val, val
+                        gc.collect()
+                        use_f = g_out if _sanitize_gcode_file(g_in, g_out) else g_in
+                        with open(use_f, "rb") as gf:
+                            shutil.copyfileobj(gf, fout, length=65536)
+                        if has_crlf:
+                            fout.write(b"\r\n")
+                        for tf in (g_in, g_out):
+                            if os.path.exists(tf):
+                                os.remove(tf)
+                    else:
+                        fout.write(part)
+            del parts
+            gc.collect()
+        else:
+            os.replace(in_path, out_path)
+
+        if q_print and should_intercept:
+            qs["print"] = ["false"]
+        fwd_path = urlunsplit(("", "", sp.path or target_path, urlencode(qs, doseq=True), ""))
+        out_sz = os.path.getsize(out_path)
+        conn = http.client.HTTPConnection("127.0.0.1", 7126, timeout=60)
+        headers = {"Content-Length": str(out_sz)}
+        if ctype:
+            headers["Content-Type"] = ctype
+        conn.request("POST", fwd_path, body=open(out_path, "rb"), headers=headers)
+        resp = conn.getresponse()
+        st, rbody, rct = resp.status, resp.read(), resp.getheader("Content-Type", "application/json")
+        conn.close()
+
+        if want_print and should_intercept and st in (200, 201):
+            try:
+                rj = json.loads(rbody.decode("utf-8", errors="ignore"))
+                fn = rj.get("item", {}).get("path") or uploaded_name
+            except Exception:
+                fn = uploaded_name
+            if fn:
+                _PENDING_ORCA_PRINT["filename"] = fn
+        handler.send_response(st)
+        handler.send_header("Content-Type", rct)
+        handler.send_header("Content-Length", str(len(rbody)))
+        handler.end_headers()
+        handler.wfile.write(rbody)
+    finally:
+        for tf in (in_path, out_path):
+            if os.path.exists(tf):
+                try: os.remove(tf)
+                except Exception: pass
+        gc.collect()
+
+#!/usr/bin/env python3
+import copy, json, os, shutil, tempfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+DB_PATH = "/usr/data/creality/gui/config/material_database.json"
+BACKUP_PATH = DB_PATH + ".bak"
+WEB_ROOT = os.path.dirname(os.path.abspath(__file__))
+PORT = 8088
+
+PRESET_PACK_7 = [
+    ("90001", "Sunlu",  "HighSpeed PLA",        "PLA",  "215", "220", "55",  "20",   1.24, 50, 6),
+    ("90002", "Sunlu",  "HighSpeed Matte PETG", "PETG", "245", "245", "75",  "14",   1.23, 65, 6),
+    ("90003", "Sunlu",  "PETG",                 "PETG", "245", "245", "75",  "10.5", 1.23, 65, 6),
+    ("90004", "Sunlu",  "High Speed ABS",       "ABS",  "265", "265", "100", "18",   1.08, 80, 6),
+    ("90005", "Jayo",   "HighSpeed Matte PETG", "PETG", "245", "245", "75",  "14",   1.23, 65, 6),
+    ("90006", "Eryone", "HyperSpeed ABS",         "ABS",  "265", "265", "100", "18",   1.08, 80, 6),
+    ("90007", "eSun",   "ABS+",                 "ABS",  "260", "260", "100", "15",   1.08, 80, 6),
+]
+
+def ensure_backup():
+    if os.path.exists(DB_PATH) and not os.path.exists(BACKUP_PATH):
+        shutil.copy2(DB_PATH, BACKUP_PATH)
+
+
+import glob
+APP_DB_PATHS = glob.glob("/usr/apps/etc/gui/resource/box/*CFS-C/material_database.json")
+SQL_DBS = ["/usr/data/printer_data/database/nexusp-sql.db", "/usr/data/printer_data/database/moonraker-sql.db"]
+
+def sync_all_targets(data):
+    import sqlite3
+    for ap in APP_DB_PATHS:
+        if os.path.exists(ap):
+            if not os.path.exists(ap + ".bak"):
+                shutil.copy2(ap, ap + ".bak")
+            shutil.copy2(DB_PATH, ap)
+    brand_opts = {}
+    mat_ids = {}
+    brands = []
+    for item in data.get("result", {}).get("list", []):
+        b, kv = item.get("base", {}), item.get("kvParam", {})
+        pid, brand, name, mtype = str(b.get("id", "")), b.get("brand", ""), b.get("name", ""), b.get("meterialType", "")
+        if not pid or not brand or not name or not mtype:
+            continue
+        info = {"id": pid, "min_temp": int(b.get("minTemp", 190)), "max_temp": int(b.get("maxTemp", 260)), "pa": float(kv.get("pressure_advance", 0.04) or 0.04), "nozzle_temp": int(float(kv.get("nozzle_temperature", 220)))}
+        mat_ids[pid] = dict(info, brand=brand, type=mtype, name=name)
+        if brand not in brand_opts:
+            brand_opts[brand] = {"options": ""}
+            brands.append(brand)
+        if mtype not in brand_opts[brand]:
+            brand_opts[brand][mtype] = {"options": ""}
+            brand_opts[brand]["options"] += mtype + "\n"
+        brand_opts[brand][mtype][name] = info
+        brand_opts[brand][mtype]["options"] += name + "\n"
+    brand_opts["options"] = "\n".join(brands) + ("\n" if brands else "")
+    for sdb in SQL_DBS:
+        if os.path.exists(sdb):
+            con = sqlite3.connect(sdb)
+            cur = con.cursor()
+            if cur.execute("SELECT 1 FROM namespace_store WHERE namespace='color_box' LIMIT 1").fetchone():
+                cur.execute("INSERT OR REPLACE INTO namespace_store (namespace, key, value) VALUES ('color_box', 'brand_options', ?)", (json.dumps(brand_opts, separators=(",", ":")),))
+                cur.execute("INSERT OR REPLACE INTO namespace_store (namespace, key, value) VALUES ('color_box', 'material_ids', ?)", (json.dumps(mat_ids, separators=(",", ":")),))
+                con.commit()
+            con.close()
+
+SETTINGS_PATH = os.path.join(WEB_ROOT, "settings.json")
+DEFAULT_SETTINGS = {"allow_cf": False, "allow_edit_stock": False, "spoolman_host": "", "spoolman_port": 7912, "spoolman_mode": "manual", "show_fluidd_card": True}
+
+def _sm_url(cfg, b=None):
+    b = b or {}
+    h = str(b.get("spoolman_host", cfg.get("spoolman_host", "")) or "").strip().replace("http://","").replace("https://","").split("/")[0].strip()
+    pt = str(b.get("spoolman_port", cfg.get("spoolman_port", 7912)) or "7912").strip()
+    if ":" in h: h, pt = h.rsplit(":", 1)
+    if not h: raise ValueError("Spoolman Host/IP not set in Settings")
+    return f"http://{h}:{pt}/api/v1"
+
+def _sm_req(u, path, method="GET", body=None):
+    import urllib.request
+    d = json.dumps(body).encode("utf-8") if body is not None else None
+    r = urllib.request.Request(u + path, data=d, method=method)
+    if d is not None: r.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(r, timeout=8) as resp:
+        raw = resp.read().decode("utf-8")
+        return json.loads(raw) if raw else {}
+
+def spoolman_preview(body=None):
+    u = _sm_url(load_settings(), body)
+    exist = {(str((f.get("vendor") or {}).get("name","")).strip().lower(), str(f.get("name","")).strip().lower()) for f in _sm_req(u, "/filament")}
+    out = []
+    for it in load_db().get("result", {}).get("list", []):
+        b, kv = it.get("base", {}), it.get("kvParam", {})
+        pid = str(b.get("id", "")).strip()
+        br = str(b.get("brand") or kv.get("filament_vendor") or "Generic").strip()
+        nm = str(b.get("name") or "PLA").strip()
+        out.append({"id": pid, "custom": pid.isdigit() and int(pid) >= 90000, "brand": br, "name": nm, "type": str(b.get("meterialType") or "PLA"), "nozzle": str(kv.get("nozzle_temperature") or "210"), "bed": str(kv.get("textured_plate_temp") or "60"), "exists": (br.lower(), nm.lower()) in exist})
+    return out
+
+def sync_to_spoolman(ids=None, body=None):
+    u = _sm_url(load_settings(), body)
+    sel = {str(x).strip() for x in (ids or [])}
+    if not sel: return {"added": 0, "updated": 0}
+    vendors = {str(v.get("name","")).strip().lower(): v.get("id") for v in _sm_req(u, "/vendor")}
+    exist_map = {(str((f.get("vendor") or {}).get("name","")).strip().lower(), str(f.get("name","")).strip().lower()): f.get("id") for f in _sm_req(u, "/filament")}
+    added = updated = 0
+    for it in load_db().get("result", {}).get("list", []):
+        b, kv = it.get("base", {}), it.get("kvParam", {})
+        pid = str(b.get("id", "")).strip()
+        if pid not in sel: continue
+        br = str(b.get("brand") or kv.get("filament_vendor") or "Generic").strip()
+        nm = str(b.get("name") or "PLA").strip()
+        vid = vendors.get(br.lower()) or _sm_req(u, "/vendor", "POST", {"name": br}).get("id")
+        vendors[br.lower()] = vid
+        payload = {"name": nm, "vendor_id": vid, "material": str(b.get("meterialType") or "PLA"), "density": float(b.get("density") or 1.24), "diameter": float(b.get("diameter") or 1.75), "weight": 1000, "spool_weight": 200, "settings_extruder_temp": int(float(kv.get("nozzle_temperature") or 210)), "settings_bed_temp": int(float(kv.get("textured_plate_temp") or 60)), "comment": f"Creality DB ID: {pid}"}
+        fid = exist_map.get((br.lower(), nm.lower()))
+        if fid:
+            _sm_req(u, f"/filament/{fid}", "PATCH", payload)
+            updated += 1
+        else:
+            res_f = _sm_req(u, "/filament", "POST", payload)
+            exist_map[(br.lower(), nm.lower())] = res_f.get("id")
+            added += 1
+    return {"added": added, "updated": updated}
+
+def spoolman_online_status(body=None):
+    cfg = load_settings()
+    b = body or {}
+    h = str(b.get("spoolman_host", cfg.get("spoolman_host", "")) or "").strip()
+    if not h:
+        return {"online": False, "reason": "not_configured"}
+    try:
+        u = _sm_url(cfg, b)
+        import urllib.request
+        r = urllib.request.Request(u + "/info", method="GET")
+        with urllib.request.urlopen(r, timeout=2) as resp:
+            raw = resp.read().decode("utf-8")
+            info = json.loads(raw) if raw else {}
+        return {"online": True, "version": info.get("version", "ok")}
+    except Exception as e:
+        return {"online": False, "reason": str(e)}
+
+def full_sync_spoolman(body=None):
+    u = _sm_url(load_settings(), body)
+    custom_items = [it for it in load_db().get("result", {}).get("list", []) if str(it.get("base", {}).get("id", "")).isdigit() and int(it["base"]["id"]) >= 90000]
+    custom_ids = [str(it["base"]["id"]).strip() for it in custom_items]
+    res = sync_to_spoolman(custom_ids, body)
+    valid_keys = {(str((it.get("base") or {}).get("brand") or (it.get("kvParam") or {}).get("filament_vendor") or "Generic").strip().lower(), str((it.get("base") or {}).get("name") or "PLA").strip().lower()) for it in custom_items}
+    deleted = 0
+    for f in _sm_req(u, "/filament"):
+        fid = f.get("id")
+        cm = str(f.get("comment", "") or "")
+        if fid and "Creality DB ID:" in cm:
+            f_br = str((f.get("vendor") or {}).get("name", "")).strip().lower()
+            f_nm = str(f.get("name", "")).strip().lower()
+            if (f_br, f_nm) not in valid_keys:
+                _sm_req(u, f"/filament/{fid}", "DELETE")
+                deleted += 1
+    res["deleted"] = deleted
+    return res
+
+def delete_from_spoolman(brand, name, pid="", body=None):
+    u = _sm_url(load_settings(), body)
+    br_l = str(brand or "").strip().lower()
+    nm_l = str(name or "").strip().lower()
+    pid_s = str(pid or "").strip()
+    deleted = 0
+    for f in _sm_req(u, "/filament"):
+        fid = f.get("id")
+        if not fid:
+            continue
+        f_br = str((f.get("vendor") or {}).get("name", "")).strip().lower()
+        f_nm = str(f.get("name", "")).strip().lower()
+        f_cm = str(f.get("comment", "") or "")
+        if (f_br == br_l and f_nm == nm_l) or (pid_s and f"Creality DB ID: {pid_s}" in f_cm):
+            _sm_req(u, f"/filament/{fid}", "DELETE")
+            deleted += 1
+    return {"deleted": deleted}
+
+PENDING_FILE = "/tmp/cfs_editor_pending.json"
+
+def get_pending():
+    if os.path.exists(PENDING_FILE):
+        try:
+            return set(json.load(open(PENDING_FILE, "r", encoding="utf-8")))
+        except Exception:
+            pass
+    return set()
+
+
+def _is_printer_busy():
+    try:
+        mr_url = "http://" + "127.0.0.1" + ":7126/printer/objects/query?print_stats"
+        req = urllib.request.Request(mr_url)
+        with urllib.request.urlopen(req, timeout=1.5) as r:
+            d = json.loads(r.read().decode("utf-8", "ignore"))
+        st = (((d.get("result") or {}).get("status") or {}).get("print_stats") or {}).get("state", "")
+        return str(st).lower() in ("printing", "paused")
+    except Exception:
+        return False
+
+def _get_auto_restart_queued():
+    try:
+        if os.path.exists(PENDING_PATH):
+            d = json.load(open(PENDING_PATH, encoding="utf-8"))
+            if isinstance(d, dict):
+                return bool(d.get("auto_restart_queued"))
+    except Exception:
+        pass
+    return False
+
+def _set_auto_restart_queued(flag):
+    try:
+        pids = sorted(get_pending())
+        os.makedirs(os.path.dirname(PENDING_PATH), exist_ok=True)
+        with open(PENDING_PATH, "w", encoding="utf-8") as f:
+            json.dump({"ids": pids, "auto_restart_queued": bool(flag)}, f)
+    except Exception:
+        pass
+
+def _restart_nexusp_now():
+    subprocess.Popen(["/usr/apps/etc/init.d/CS56nexusp_service", "restart"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    clear_pending()
+
+def _handle_material_change_restart():
+    if _is_printer_busy():
+        if load_settings().get("auto_restart_cfs", True):
+            _set_auto_restart_queued(True)
+            return "queued"
+        return "busy"
+    if load_settings().get("auto_restart_cfs", True):
+        _restart_nexusp_now()
+        return "restarted"
+    return "manual"
+
+def mark_pending(ids):
+    cur = get_pending()
+    for i in ids:
+        if i:
+            cur.add(str(i))
+    with open(PENDING_FILE, "w", encoding="utf-8") as f:
+        json.dump(sorted(cur), f)
+
+def load_settings():
+    cfg = dict(DEFAULT_SETTINGS)
+    if os.path.exists(SETTINGS_PATH):
+        try:
+            cfg.update(json.load(open(SETTINGS_PATH, "r", encoding="utf-8")))
+        except Exception:
+            pass
+    return cfg
+
+def _sync_spoolman_nav(cfg):
+    try:
+        nav_path = "/usr/data/printer_data/config/.theme/navi.json"
+        if not os.path.isdir("/usr/data/printer_data/config"):
+            return
+        os.makedirs(os.path.dirname(nav_path), exist_ok=True)
+        items = []
+        if os.path.exists(nav_path):
+            try:
+                loaded = json.load(open(nav_path, "r", encoding="utf-8"))
+                if isinstance(loaded, list):
+                    items = [x for x in loaded if isinstance(x, dict) and str(x.get("title", "")).strip().lower() != "spoolman"]
+            except Exception:
+                items = []
+        h = str((cfg or {}).get("spoolman_host", "") or "").strip().replace("http://", "").replace("https://", "").split("/")[0].strip()
+        pt = str((cfg or {}).get("spoolman_port", 7912) or "7912").strip()
+        if ":" in h:
+            h, pt = h.rsplit(":", 1)
+        if h:
+            href = f"http://{h}:{pt}" if pt else f"http://{h}"
+            sm_entry = {
+                "title": "Spoolman",
+                "href": href,
+                "target": "_blank",
+                "icon": "M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9Z"
+            }
+            mat_idx = next((i for i, x in enumerate(items) if str(x.get("title", "")).strip().lower() == "material db"), -1)
+            if mat_idx >= 0:
+                items.insert(mat_idx + 1, sm_entry)
+            else:
+                items.append(sm_entry)
+        if items:
+            with open(nav_path, "w", encoding="utf-8") as f:
+                json.dump(items, f, indent=2)
+        elif os.path.exists(nav_path):
+            os.remove(nav_path)
+    except Exception:
+        pass
+
+def save_settings(cfg):
+    data = dict(DEFAULT_SETTINGS)
+    data.update(cfg or {})
+    with open(SETTINGS_PATH, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    _sync_spoolman_nav(data)
+    return data
+
+def load_db():
+    with open(DB_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+def save_db(data):
+    ensure_backup()
+    try:
+        res = data.setdefault("result", {})
+        cur_v = int(str(res.get("version", 0) or 0))
+        res["count"] = len(res.get("list", []))
+        res["version"] = str(max(cur_v + 1, int(__import__("time").time())))
+    except Exception:
+        pass
+    fd, tmp_path = tempfile.mkstemp(prefix=".matdb_", suffix=".tmp", dir=os.path.dirname(DB_PATH))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, DB_PATH)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+    sync_all_targets(data)
+
+def build_entry(tpl, pid, brand, name, mtype, t_nozzle, t_init, t_bed, mvol, dens=1.24, dry_t=55, dry_h=6):
+    entry = copy.deepcopy(tpl)
+    b, kv = entry["base"], entry["kvParam"]
+    b["id"], b["brand"], b["name"], b["meterialType"] = str(pid).strip(), str(brand).strip(), str(name).strip(), str(mtype).strip()
+    b["density"] = float(dens)
+    b["minTemp"], b["maxTemp"] = int(float(t_nozzle)) - 20, int(float(t_nozzle)) + 15
+    b["dryingTemp"], b["dryingTime"] = int(float(dry_t)), int(float(dry_h))
+    b["dryingTempLow"], b["dryingTempHigh"] = int(float(dry_t)) - 5, int(float(dry_t)) + 5
+    kv["filament_vendor"], kv["filament_type"], kv["filament_density"] = b["brand"], b["meterialType"], str(dens)
+    kv["nozzle_temperature"], kv["nozzle_temperature_initial_layer"] = str(int(float(t_nozzle))), str(int(float(t_init)))
+    kv["nozzle_temperature_range_low"], kv["nozzle_temperature_range_high"] = str(b["minTemp"]), str(b["maxTemp"])
+    kv["textured_plate_temp"] = kv["textured_plate_temp_initial_layer"] = kv["hot_plate_temp"] = kv["hot_plate_temp_initial_layer"] = str(int(float(t_bed)))
+    kv["filament_max_volumetric_speed"] = str(mvol)
+    return entry
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args): pass
+
+    def _send_json(self, code, payload):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if urlparse(self.path).path == "/cfs-gate/slots":
+            try:
+                con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
+                row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
+                con.close()
+                raw = json.loads(row[0]) if row else {}
+                out = []
+                for bid in sorted(raw.keys()):
+                    bnum = bid.lstrip("T") or "1"
+                    for idx, sl in enumerate(raw.get(bid, {}).get("list", [])):
+                        if sl.get("enable") == 1 and str(sl.get("type", "")).strip():
+                            col = _cfs_color_to_hex(sl.get("color", "")) or "9CA3AF"
+                            out.append({"id": f"{bnum}{chr(65+idx)}", "mat": str(sl.get("type", "")).strip(), "col": f"#{col}", "nc": col})
+                self._send_json(200, {"slots": out})
+            except Exception as e:
+                self._send_json(200, {"slots": []})
+            return
+        if urlparse(self.path).path == "/cfs-gate/pending":
+            fn = _PENDING_ORCA_PRINT.get("filename", "")
+            self._send_json(200, {"filename": fn})
+            return
         if urlparse(self.path).path == "/cfs-gate/check":
             from urllib.parse import parse_qs
             qs = parse_qs(urlparse(self.path).query)
