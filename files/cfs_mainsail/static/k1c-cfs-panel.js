@@ -2057,7 +2057,7 @@ if (!window.__cfsAutoMapPoller) {
           await fetch("/printer/gcode/script", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ script: "SAVE_VARIABLE VARIABLE=cfs_auto_map VALUE=0\n_CFS_CONFIRM_MAP" })
+            body: JSON.stringify({ script: [...(Array.isArray(cd.cmds) ? cd.cmds : []), "SAVE_VARIABLE VARIABLE=cfs_auto_map VALUE=0", "_CFS_CONFIRM_MAP"].join("\n") })
           });
           return;
         }
