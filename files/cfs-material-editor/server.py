@@ -33,7 +33,7 @@ def _cfs_color_to_hex(val):
 def _cfs_has_matching_materials(gcode_bytes):
     try:
         head = (gcode_bytes[:131072] + b"\\n" + gcode_bytes[-131072:]).decode("utf-8", errors="ignore")
-        types, colors, used_mm = [], [], []
+        types, colors, used_mm, used_g = [], [], [], []
         for line in head.splitlines():
             if line.startswith("; filament_type ="):
                 types = [t.strip().upper().replace("-", "") for t in line.split("=", 1)[1].split(";")]
@@ -42,6 +42,8 @@ def _cfs_has_matching_materials(gcode_bytes):
                     colors = [_cfs_color_to_hex(c) for c in line.split("=", 1)[1].split(";")]
             elif line.startswith("; filament_used_mm ="):
                 used_mm = [float(x.strip() or 0) for x in line.split("=", 1)[1].split(";")]
+            elif line.startswith("; filament_used_g ="):
+                used_g = [float(x.strip() or 0) for x in line.split("=", 1)[1].split(";")]
         used = [i for i, mm in enumerate(used_mm) if mm > 0.01]
         if not used:
             used = sorted({int(m.group(1)) for m in _re.finditer(r'(?m)^T([0-3])', head)})
@@ -63,8 +65,9 @@ def _cfs_has_matching_materials(gcode_bytes):
         for t in used:
             m = types[t].strip() if t < len(types) and types[t].strip() else (types[0].strip() if types else "")
             c = colors[t] if t < len(colors) else (colors[0] if colors else "")
+            g_req = used_g[t] if t < len(used_g) else ((used_mm[t] * 0.00298) if t < len(used_mm) else 0.0)
             if m:
-                reqs.append((_base_mat(m), c))
+                reqs.append((_base_mat(m), c, float(g_req or 0.0)))
         if not reqs:
             return True
         con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
@@ -73,23 +76,37 @@ def _cfs_has_matching_materials(gcode_bytes):
         if not row:
             return False
         raw_boxes = json.loads(row[0])
+        sm_rem = {}
+        try:
+            if load_settings().get("spoolman_host"):
+                for _s in get_spoolman_slots_state().get("slots", []):
+                    if isinstance(_s.get("remaining_weight"), (int, float)):
+                        sm_rem[_s.get("slot")] = float(_s["remaining_weight"])
+        except Exception:
+            sm_rem = {}
         avail = []
         for bid in sorted(raw_boxes.keys()):
             bdata = raw_boxes.get(bid)
             if not isinstance(bdata, dict):
                 continue
-            for sl in bdata.get("list", []):
+            bnum = bid.lstrip("T") or "1"
+            for idx, sl in enumerate(bdata.get("list", [])):
                 if sl.get("enable") == 1 and str(sl.get("type", "")).strip():
-                    avail.append((_base_mat(sl.get("type", "")), _cfs_color_to_hex(sl.get("color", ""))))
-        pool = list(avail)
-        for rm, rc in reqs:
-            hit = next((i for i, (am, ac) in enumerate(pool) if am == rm and _cmatch(rc, ac)), None)
+                    sid = f"{bnum}{chr(65 + idx)}"
+                    avail.append([_base_mat(sl.get("type", "")), _cfs_color_to_hex(sl.get("color", "")), sm_rem.get(sid)])
+        pool = [list(x) for x in avail]
+        for rm, rc, rg in reqs:
+            hit = next((i for i, (am, ac, arem) in enumerate(pool) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
             if hit is not None:
-                pool.pop(hit)
-            elif any(am == rm and _cmatch(rc, ac) for am, ac in avail):
-                pass
-            else:
-                return False
+                if pool[hit][2] is not None and rg > 0:
+                    pool[hit][2] -= rg
+                continue
+            same_idx = next((i for i, (am, ac, arem) in enumerate(avail) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
+            if same_idx is not None:
+                if avail[same_idx][2] is not None and rg > 0:
+                    avail[same_idx][2] -= rg
+                continue
+            return False
         return True
     except Exception:
         return True
@@ -1053,9 +1070,34 @@ def _flush_q(cfg):
         _save_sm_queue(q)
     except Exception: pass
 
+def _sync_spool_locations(cfg, st_now, raw_spools, last_loc):
+    try:
+        u = _sm_url(cfg)
+        def_loc = str(cfg.get("default_spool_location") or "Regal").strip() or "Regal"
+        active_by_id = {}
+        for s in st_now.get("slots", []):
+            rid = str(s.get("resolved_id") or "").strip()
+            if rid.isdigit():
+                active_by_id[rid] = f"CFS-C {s.get('slot')}"
+        for sp in raw_spools:
+            sid = str(sp.get("id") or "").strip()
+            if not sid.isdigit():
+                continue
+            cur_loc = str(sp.get("location") or "").strip()
+            target = active_by_id.get(sid)
+            if target:
+                if cur_loc != target and last_loc.get(sid) != target:
+                    _sm_req(u, f"/spool/{sid}", "PATCH", {"location": target})
+                    last_loc[sid] = target
+            elif cur_loc.startswith("CFS-C ") and last_loc.get(sid) != def_loc:
+                _sm_req(u, f"/spool/{sid}", "PATCH", {"location": def_loc})
+                last_loc[sid] = def_loc
+    except Exception:
+        pass
+
 def _start_spoolman_slot_watcher():
     def _w():
-        ls, lm, lo = None, None, False
+        ls, lm, lo, last_loc = None, None, False, {}
         while True:
             try:
                 cfg = load_settings()
@@ -1066,11 +1108,16 @@ def _start_spoolman_slot_watcher():
                     lo = on
                     sl = _active_slot()
                     tid = int(smap[sl]) if sl and str(smap.get(sl,"")).isdigit() else None
-                    if sl and not tid and on:
+                    if on:
                         st_now = get_spoolman_slots_state()
-                        m_sl = next((x for x in st_now.get("slots", []) if x.get("slot") == sl), {})
-                        if str(m_sl.get("resolved_id") or "").isdigit():
-                            tid = int(m_sl["resolved_id"])
+                        if sl and not tid:
+                            m_sl = next((x for x in st_now.get("slots", []) if x.get("slot") == sl), {})
+                            if str(m_sl.get("resolved_id") or "").isdigit():
+                                tid = int(m_sl["resolved_id"])
+                        try:
+                            _sync_spool_locations(cfg, st_now, _fetch_enriched_spools(cfg), last_loc)
+                        except Exception:
+                            pass
                     if tid and tid != ls:
                         r = _ureq.Request("http://localhost:7126/server/spoolman/spool_id", data=json.dumps({"spool_id": tid}).encode(), method="POST")
                         r.add_header("Content-Type", "application/json")
