@@ -105,6 +105,10 @@
     <button id="btnSmPush" class="ok" onclick="pushSelectedSpoolman()">Push Selected to Spoolman</button>
   </div>
 </div></div>
+<div id="rebootBanner" style="display:none;margin:10px 0;padding:10px 14px;border-radius:8px;background:#422006;border:1px solid #d97706;color:#fde68a;font-size:13px;align-items:center;justify-content:space-between;gap:12px">
+  <span id="rebootBannerText">CFS service reload required to activate new profiles.</span>
+  <button id="btnReloadCfs" class="warn" onclick="reloadCfsService()">Reload CFS Service</button>
+</div>
 <div id="setModal" class="modal"><div class="box">
   <h3>Editor Settings</h3>
   <div style="margin:12px 0;padding:10px;background:#111;border:1px solid #333;border-radius:6px">
@@ -117,6 +121,12 @@
     <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;color:#eee;font-size:13px">
       <input id="s_edit_stock" type="checkbox" style="width:auto;margin-top:3px">
       <span><strong>Allow editing stock profiles (Creality / Generic)</strong><br><span style="color:#aaa;font-size:12px">Disabled by default to protect factory entries. Use Clone to create an editable custom copy (90001+), or enable this option to modify stock entries directly.</span></span>
+    </label>
+  </div>
+  <div style="margin:12px 0;padding:10px;background:#111;border:1px solid #333;border-radius:6px">
+    <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;color:#eee;font-size:13px">
+      <input id="s_auto_restart" type="checkbox" style="width:auto;margin-top:3px">
+      <span><strong>Auto-reload CFS service after changes</strong><br><span style="color:#aaa;font-size:12px">Automatically restarts nexusp after adding or editing profiles (waits safely until an active print finishes). Disable for manual reload only.</span></span>
     </label>
   </div>
   <div style="margin:12px 0;padding:10px;background:#111;border:1px solid #333;border-radius:6px">
@@ -287,10 +297,10 @@ async function pushSelectedSpoolman(){
   if(!r.ok)return alert(r.error);
   closeSmModal();msg(`Spoolman: ${r.added} added, ${r.updated||0} updated`);
 }
-function openSettings(){document.getElementById('s_allow_cf').checked=!!SETTINGS.allow_cf;document.getElementById('s_edit_stock').checked=!!SETTINGS.allow_edit_stock;$('s_sm_host').value=SETTINGS.spoolman_host||'';$('s_sm_port').value=SETTINGS.spoolman_port||7912;$('s_sm_mode').value=(SETTINGS.spoolman_mode&&SETTINGS.spoolman_mode!=='off')?SETTINGS.spoolman_mode:'manual';$('smStatus').textContent='';$('setModal').classList.add('open')}
+function openSettings(){document.getElementById('s_allow_cf').checked=!!SETTINGS.allow_cf;document.getElementById('s_edit_stock').checked=!!SETTINGS.allow_edit_stock;document.getElementById('s_auto_restart').checked=(SETTINGS.auto_restart_cfs!==false);$('s_sm_host').value=SETTINGS.spoolman_host||'';$('s_sm_port').value=SETTINGS.spoolman_port||7912;$('s_sm_mode').value=(SETTINGS.spoolman_mode&&SETTINGS.spoolman_mode!=='off')?SETTINGS.spoolman_mode:'manual';$('smStatus').textContent='';$('setModal').classList.add('open')}
 function closeSettings(){document.getElementById('setModal').classList.remove('open')}
 async function saveSettings(){
-  const r=await (await fetch('api/settings',{method:'POST',body:JSON.stringify({settings:{allow_cf:document.getElementById('s_allow_cf').checked,allow_edit_stock:document.getElementById('s_edit_stock').checked,spoolman_host:$('s_sm_host').value.trim(),spoolman_port:Number($('s_sm_port').value)||7912,spoolman_mode:$('s_sm_mode').value||'manual'}})})).json();
+  const r=await (await fetch('api/settings',{method:'POST',body:JSON.stringify({settings:{allow_cf:document.getElementById('s_allow_cf').checked,allow_edit_stock:document.getElementById('s_edit_stock').checked,auto_restart_cfs:document.getElementById('s_auto_restart').checked,spoolman_host:$('s_sm_host').value.trim(),spoolman_port:Number($('s_sm_port').value)||7912,spoolman_mode:$('s_sm_mode').value||'manual'}})})).json();
   if(!r.ok)return alert(r.error);
   const prevMode=(SETTINGS.spoolman_mode&&SETTINGS.spoolman_mode!=='off')?SETTINGS.spoolman_mode:'manual';SETTINGS=r.settings;closeSettings();const on=await checkSpoolmanOnline();render();if(on&&SETTINGS.spoolman_mode!=='manual'&&prevMode==='manual'){await triggerHeaderSpoolmanSync();}else{msg('Settings saved');}
 }
@@ -342,10 +352,17 @@ function sortRows(arr){
 
 const $=id=>document.getElementById(id);
 function msg(t){const el=$('toast');el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',3200)}
+async function reloadCfsService(){
+  const tr=(typeof t==='function')?t:(x=>x);
+  const r=await(await fetch('api/restart_cfs',{method:'POST',body:'{}'})).json();
+  if(r.status==='restarted'){msg(tr('CFS service reloaded'));load();}
+  else if(r.status==='queued'){msg(tr('Print active – CFS service reload queued for after print.'));load();}
+  else{alert(tr(r.error||'Printer is busy – restart blocked until print finishes.'));}
+}
 async function load(){
   const r=await (await fetch('api/materials')).json();
   if(!r.ok)return alert(r.error);
-  ITEMS=r.items;SETTINGS=r.settings||SETTINGS;applySettingsUI();checkSpoolmanOnline();$('btnBak').style.display=r.has_backup?'inline-block':'none';const rb=$('rebootBanner');if(rb)rb.style.display=(r.pending_count>0)?'block':'none';
+  ITEMS=r.items;SETTINGS=r.settings||SETTINGS;applySettingsUI();checkSpoolmanOnline();$('btnBak').style.display=r.has_backup?'inline-block':'none';const rb=$('rebootBanner');if(rb){const show=(r.pending_count>0||r.auto_restart_queued);rb.style.display=show?'flex':'none';const rbt=$('rebootBannerText');const tr=(typeof t==='function')?t:(x=>x);if(rbt)rbt.textContent=r.auto_restart_queued?tr('Print active – CFS service reload queued for after print.'):tr('CFS service reload required to activate new profiles.');}
   const brands=[...new Set(ITEMS.map(x=>x.brand))].sort();
   const types=[...new Set(ITEMS.map(x=>x.type))].sort();
   $('fBrand').innerHTML='<option value="">All Brands</option>'+brands.map(b=>`<option>${b}</option>`).join('');
