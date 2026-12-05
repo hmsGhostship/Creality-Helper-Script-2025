@@ -32,7 +32,7 @@ def _cfs_color_to_hex(val):
 
 def _cfs_has_matching_materials(gcode_bytes):
     try:
-        head = (gcode_bytes[:131072] + b"\\n" + gcode_bytes[-131072:]).decode("utf-8", errors="ignore")
+        head = (gcode_bytes[:131072] + b"\\n" + gcode_bytes[-262144:]).decode("utf-8", errors="ignore")
         types, colors, used_mm, used_g = [], [], [], []
         for line in head.splitlines():
             if line.startswith("; filament_type ="):
