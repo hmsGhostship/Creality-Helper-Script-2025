@@ -677,8 +677,8 @@ class Handler(BaseHTTPRequestHandler):
                     sz = gf.tell()
                     tail = b""
                     if sz > 65536:
-                        gf.seek(max(0, sz - 65536))
-                        tail = gf.read(65536)
+                        gf.seek(max(0, sz - 262144))
+                        tail = gf.read(262144)
                 matched, cmds = _cfs_match_and_cmds(head + b"\n" + tail)
             except Exception:
                 matched, cmds = True, []
