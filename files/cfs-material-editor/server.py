@@ -121,6 +121,21 @@ def _cfs_match_and_cmds(gcode_bytes):
     except Exception:
         return True, []
 
+def _cfs_apply_cmds_to_klipper(cmds):
+    if not cmds:
+        return
+    try:
+        script = "\n".join(cmds)
+        req = urllib.request.Request(
+            "http://127.0.0",
+            data=json.dumps({"script": script}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST"
+        )
+        urllib.request.urlopen(req, timeout=2.0).read()
+    except Exception:
+        pass
+
 def _cfs_has_matching_materials(gcode_bytes):
     return bool(_cfs_match_and_cmds(gcode_bytes)[0])
 def _sanitize_obj_ascii(raw_name):
@@ -231,7 +246,10 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
                     uploaded_name = fn_m.group(1)
                     raw_val = val[:-2] if val.endswith(b"\r\n") else val
                     head_tail = raw_val[:131072] + b"\n" + raw_val[-131072:]
-                    should_intercept = _PENDING_ORCA_PRINT.get("enabled", True) or (not _cfs_has_matching_materials(head_tail))
+                    _m_ok, _m_cmds = _cfs_match_and_cmds(head_tail)
+                    if _m_ok and _m_cmds and not _PENDING_ORCA_PRINT.get("enabled", True):
+                        _cfs_apply_cmds_to_klipper(_m_cmds)
+                    should_intercept = _PENDING_ORCA_PRINT.get("enabled", True) or (not _m_ok)
                 if 'name="print"' in hdr_str:
                     if val.rstrip(b"\r\n").strip().lower() in (b"true", b"1", b"yes"):
                         want_print = True
@@ -690,6 +708,8 @@ class Handler(BaseHTTPRequestHandler):
                         gf.seek(max(0, sz - 262144))
                         tail = gf.read(262144)
                 matched, cmds = _cfs_match_and_cmds(head + b"\n" + tail)
+                if matched and cmds:
+                    _cfs_apply_cmds_to_klipper(cmds)
             except Exception:
                 matched, cmds = True, []
             self._send_json(200, {"match": bool(matched), "cmds": cmds, "enabled": _PENDING_ORCA_PRINT.get("enabled", True)})
