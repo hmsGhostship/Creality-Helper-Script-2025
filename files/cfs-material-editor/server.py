@@ -247,8 +247,6 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
                     raw_val = val[:-2] if val.endswith(b"\r\n") else val
                     head_tail = raw_val[:131072] + b"\n" + raw_val[-262144:]
                     _m_ok, _m_cmds = _cfs_match_and_cmds(head_tail)
-                    if _m_ok and _m_cmds and not _PENDING_ORCA_PRINT.get("enabled", True):
-                        _cfs_apply_cmds_to_klipper(_m_cmds)
                     should_intercept = _PENDING_ORCA_PRINT.get("enabled", True) or (not _m_ok)
                 if 'name="print"' in hdr_str:
                     if val.rstrip(b"\r\n").strip().lower() in (b"true", b"1", b"yes"):
@@ -263,7 +261,7 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
                         continue
                     hdr_raw, val = part.split(b"\r\n\r\n", 1)
                     hdr_str = hdr_raw.decode("utf-8", errors="ignore")
-                    if 'name="print"' in hdr_str and want_print and should_intercept:
+                    if 'name="print"' in hdr_str and (want_print or q_print):
                         fout.write(hdr_raw + b"\r\n\r\nfalse\r\n")
                     elif _re.search(r'filename="([^"]+)"', hdr_str) and uploaded_name.lower().endswith((".gcode", ".gco", ".g")):
                         fout.write(hdr_raw + b"\r\n\r\n")
@@ -290,7 +288,7 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
         else:
             os.replace(in_path, out_path)
 
-        if q_print and should_intercept:
+        if q_print:
             qs["print"] = ["false"]
         fwd_path = urlunsplit(("", "", sp.path or target_path, urlencode(qs, doseq=True), ""))
         out_sz = os.path.getsize(out_path)
@@ -302,6 +300,13 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
         resp = conn.getresponse()
         st, rbody, rct = resp.status, resp.read(), resp.getheader("Content-Type", "application/json")
         conn.close()
+        if st in (200, 201) and (want_print or q_print) and not should_intercept and uploaded_name:
+            try:
+                _fn_base = os.path.basename(uploaded_name)
+                _cmds = list(_m_cmds or []) + [f'SDCARD_PRINT_FILE FILENAME="{_fn_base}"']
+                _cfs_apply_cmds_to_klipper(_cmds)
+            except Exception:
+                pass
 
         if want_print and should_intercept and st in (200, 201):
             try:
