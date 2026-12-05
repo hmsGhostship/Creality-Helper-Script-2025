@@ -19,6 +19,7 @@ def _save_gate_enabled(val):
         pass
 
 _PENDING_ORCA_PRINT = {"filename": "", "enabled": _load_gate_enabled()}
+_PENDING_UPLOAD_CMDS = {}
 
 
 def _cfs_color_to_hex(val):
@@ -187,7 +188,7 @@ def _cfs_notify_box_ws(slot_updates):
     except Exception:
         pass
 
-def _cfs_wait_meta_and_start(fn_path, cmds, slot_updates):
+def _cfs_wait_meta_and_start(fn_path, cmds, slot_updates=None):
     import threading, time, urllib.parse
     def _worker():
         enc = urllib.parse.quote(fn_path)
@@ -199,9 +200,7 @@ def _cfs_wait_meta_and_start(fn_path, cmds, slot_updates):
             except Exception:
                 pass
             time.sleep(0.5)
-        time.sleep(0.3)
-        _cfs_notify_box_ws(slot_updates)
-        time.sleep(0.3)
+        time.sleep(0.4)
         all_cmds = list(cmds or []) + [f'SDCARD_PRINT_FILE FILENAME="{fn_path}"']
         _cfs_apply_cmds_to_klipper(all_cmds)
     threading.Thread(target=_worker, daemon=True).start()
@@ -332,6 +331,7 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
                     raw_val = val[:-2] if val.endswith(b"\r\n") else val
                     head_tail = raw_val[:131072] + b"\n" + raw_val[-262144:]
                     _m_ok, _m_cmds, _m_ws = _cfs_match_and_cmds(head_tail)
+                    _PENDING_UPLOAD_CMDS[os.path.basename(uploaded_name)] = (bool(_m_ok), list(_m_cmds or []))
                     should_intercept = _PENDING_ORCA_PRINT.get("enabled", True) or (not _m_ok)
                 if 'name="print"' in hdr_str:
                     if val.rstrip(b"\r\n").strip(b' "\'').lower() in (b"true", b"1", b"yes"):
@@ -391,7 +391,7 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
             try:
                 _rj = json.loads(rbody.decode("utf-8", errors="ignore"))
                 _fn_base = (_rj.get("item", {}).get("path") or _rj.get("files", {}).get("local", {}).get("path") or os.path.basename(uploaded_name))
-                _cfs_wait_meta_and_start(_fn_base, _m_cmds, _m_ws)
+                _cfs_wait_meta_and_start(_fn_base, _m_cmds)
             except Exception:
                 pass
 
@@ -905,6 +905,23 @@ class Handler(BaseHTTPRequestHandler):
         if _pp in ("/server/files/upload", "/api/files/local"):
             _forward_upload_no_autoprint(self, _pp)
             return
+        if _pp.startswith("/api/files/local/"):
+            from urllib.parse import unquote
+            fn_rel = unquote(_pp[len("/api/files/local/"):]).lstrip("/")
+            cl = int(self.headers.get("Content-Length", "0") or "0")
+            raw_b = self.rfile.read(cl) if cl > 0 else b"{}"
+            try:
+                jb = json.loads(raw_b.decode("utf-8", "ignore") or "{}")
+            except Exception:
+                jb = {}
+            if jb.get("command") == "select" and jb.get("print"):
+                m_ok, m_cmds = _PENDING_UPLOAD_CMDS.get(os.path.basename(fn_rel), (True, []))
+                if _PENDING_ORCA_PRINT.get("enabled", True) or (not m_ok):
+                    _PENDING_ORCA_PRINT["filename"] = fn_rel
+                else:
+                    _cfs_wait_meta_and_start(fn_rel, m_cmds)
+                self._send_json(204, {})
+                return
         if _pp == "/cfs-gate/clear":
             _PENDING_ORCA_PRINT["filename"] = ""
             self._send_json(200, {"ok": True})
