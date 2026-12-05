@@ -129,13 +129,51 @@ def _cfs_delayed_sd_start(fn_path, cmds):
         _cfs_apply_cmds_to_klipper(all_cmds)
     threading.Thread(target=_worker, daemon=True).start()
 
+def _cfs_rewrite_tn_in_gcode(raw_bytes, cmds):
+    if not cmds:
+        return raw_bytes
+    mp = {}
+    for c in cmds:
+        parts = c.strip().split()
+        if len(parts) == 2 and parts[0] == "BOX_MODIFY_TN" and "=" in parts[1]:
+            k, v = parts[1].split("=", 1)
+            mp[k.upper()] = v.upper()
+    if not mp:
+        return raw_bytes
+    head = raw_bytes[:65536].decode("utf-8", errors="latin1")
+    lines = head.splitlines(True)
+    changed = False
+    for idx, ln in enumerate(lines):
+        s = ln.strip()
+        if s.startswith("BOX_MODIFY_TN "):
+            toks = s.split()
+            new_toks = [toks[0]]
+            for tok in toks[1:]:
+                if "=" in tok:
+                    k, v = tok.split("=", 1)
+                    ku = k.upper()
+                    if ku in mp:
+                        new_toks.append(f"{ku}={mp[ku]}")
+                        changed = True
+                    else:
+                        new_toks.append(tok)
+                else:
+                    new_toks.append(tok)
+            if changed:
+                eol = "\r\n" if ln.endswith("\r\n") else "\n"
+                lines[idx] = " ".join(new_toks) + eol
+                break
+    if not changed:
+        return raw_bytes
+    return "".join(lines).encode("utf-8", errors="latin1") + raw_bytes[65536:]
+
 def _cfs_apply_cmds_to_klipper(cmds):
     if not cmds:
         return
     try:
         script = "\n".join(cmds)
         req = urllib.request.Request(
-            "http://localhost:7126/printer/gcode/script",
+            "http://127.0.0.1:7126/printer/gcode/script",
             data=json.dumps({"script": script}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST"
@@ -257,7 +295,8 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
                     _m_ok, _m_cmds = _cfs_match_and_cmds(head_tail)
                     if _m_ok and _m_cmds:
                         _pairs = ",".join(c.split()[-1] for c in _m_cmds if "=" in c)
-                        _cfs_apply_cmds_to_klipper([f'SAVE_VARIABLE VARIABLE=cfs_pending_tn_map VALUE=\'"{_pairs}"\''] + list(_m_cmds))
+                        _sv_val = "'\"" + _pairs + "\"'"
+                        _cfs_apply_cmds_to_klipper([f"SAVE_VARIABLE VARIABLE=cfs_pending_tn_map VALUE={_sv_val}"] + list(_m_cmds))
                     should_intercept = _PENDING_ORCA_PRINT.get("enabled", True) or (not _m_ok)
                 if 'name="print"' in hdr_str:
                     if val.rstrip(b"\r\n").strip(b' "\'').lower() in (b"true", b"1", b"yes"):
