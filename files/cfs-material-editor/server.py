@@ -103,23 +103,30 @@ def _cfs_match_and_cmds(gcode_bytes):
                     avail.append([_base_mat(sl.get("type", "")), _cfs_color_to_hex(sl.get("color", "")), sm_rem.get(sid), tn])
         pool = [list(x) for x in avail]
         cmds = []
+        ws_upds = []
         for rt, rm, rc, rg in reqs:
             hit = next((i for i, (am, ac, arem, atn) in enumerate(pool) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
             if hit is not None:
-                cmds.append(f"BOX_MODIFY_TN T{rt}=T{pool[hit][3]}")
+                tn_val = pool[hit][3]
+                cmds.append(f"BOX_MODIFY_TN T{rt}=T{tn_val}")
+                c_int = int(str(rc).lstrip("#")[:6], 16) if str(rc).lstrip("#") else 0
+                ws_upds.append({"boxId": (tn_val // 4) + 1, "materialId": tn_val % 4, "type": rm, "color": c_int, "name": f"Generic {rm}", "vendor": "Generic"})
                 if pool[hit][2] is not None and rg > 0:
                     pool[hit][2] -= rg
                 continue
             same_idx = next((i for i, (am, ac, arem, atn) in enumerate(avail) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
             if same_idx is not None:
-                cmds.append(f"BOX_MODIFY_TN T{rt}=T{avail[same_idx][3]}")
+                tn_val = avail[same_idx][3]
+                cmds.append(f"BOX_MODIFY_TN T{rt}=T{tn_val}")
+                c_int = int(str(rc).lstrip("#")[:6], 16) if str(rc).lstrip("#") else 0
+                ws_upds.append({"boxId": (tn_val // 4) + 1, "materialId": tn_val % 4, "type": rm, "color": c_int, "name": f"Generic {rm}", "vendor": "Generic"})
                 if avail[same_idx][2] is not None and rg > 0:
                     avail[same_idx][2] -= rg
                 continue
-            return False, []
-        return True, cmds
+            return False, [], []
+        return True, cmds, ws_upds
     except Exception:
-        return True, []
+        return True, [], []
 
 def _cfs_delayed_sd_start(fn_path, cmds):
     import threading, time
@@ -166,6 +173,38 @@ def _cfs_rewrite_tn_in_gcode(raw_bytes, cmds):
     if not changed:
         return raw_bytes
     return "".join(lines).encode("utf-8", errors="latin1") + raw_bytes[65536:]
+
+def _cfs_notify_box_ws(slot_updates):
+    if not slot_updates:
+        return
+    try:
+        import websocket
+        ws = websocket.create_connection("ws://localhost:9999", timeout=3.0)
+        for upd in slot_updates:
+            payload = {"method": "set", "params": {"setMaterialInfo": upd}}
+            ws.send(json.dumps(payload))
+        ws.close()
+    except Exception:
+        pass
+
+def _cfs_wait_meta_and_start(fn_path, cmds, slot_updates):
+    import threading, time, urllib.parse
+    def _worker():
+        enc = urllib.parse.quote(fn_path)
+        for _ in range(45):
+            try:
+                r = urllib.request.urlopen(f"http://localhost:7126/server/files/metadata?filename={enc}", timeout=2.0)
+                if r.status == 200:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.5)
+        time.sleep(0.3)
+        _cfs_notify_box_ws(slot_updates)
+        time.sleep(0.3)
+        all_cmds = list(cmds or []) + [f'SDCARD_PRINT_FILE FILENAME="{fn_path}"']
+        _cfs_apply_cmds_to_klipper(all_cmds)
+    threading.Thread(target=_worker, daemon=True).start()
 
 def _cfs_apply_cmds_to_klipper(cmds):
     if not cmds:
@@ -292,11 +331,7 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
                     uploaded_name = fn_m.group(1)
                     raw_val = val[:-2] if val.endswith(b"\r\n") else val
                     head_tail = raw_val[:131072] + b"\n" + raw_val[-262144:]
-                    _m_ok, _m_cmds = _cfs_match_and_cmds(head_tail)
-                    if _m_ok and _m_cmds:
-                        _pairs = ",".join(c.split()[-1] for c in _m_cmds if "=" in c)
-                        _sv_val = "'\"" + _pairs + "\"'"
-                        _cfs_apply_cmds_to_klipper([f"SAVE_VARIABLE VARIABLE=cfs_pending_tn_map VALUE={_sv_val}"] + list(_m_cmds))
+                    _m_ok, _m_cmds, _m_ws = _cfs_match_and_cmds(head_tail)
                     should_intercept = _PENDING_ORCA_PRINT.get("enabled", True) or (not _m_ok)
                 if 'name="print"' in hdr_str:
                     if val.rstrip(b"\r\n").strip(b' "\'').lower() in (b"true", b"1", b"yes"):
@@ -312,9 +347,8 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
                     hdr_raw, val = part.split(b"\r\n\r\n", 1)
                     hdr_str = hdr_raw.decode("utf-8", errors="ignore")
                     if 'filename="' in hdr_str and _m_ok and _m_cmds:
-                        fout.write(hdr_raw + b"\r\n\r\n" + _cfs_rewrite_tn_in_gcode(val, _m_cmds))
-                        continue
-                    if 'name="print"' in hdr_str and want_print and should_intercept:
+                        val = _cfs_rewrite_tn_in_gcode(val, _m_cmds)
+                    if 'name="print"' in hdr_str and (want_print or q_print):
                         fout.write(hdr_raw + b"\r\n\r\nfalse\r\n")
                     elif _re.search(r'filename="([^"]+)"', hdr_str) and uploaded_name.lower().endswith((".gcode", ".gco", ".g")):
                         fout.write(hdr_raw + b"\r\n\r\n")
@@ -341,7 +375,7 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
         else:
             os.replace(in_path, out_path)
 
-        if q_print and should_intercept:
+        if q_print:
             qs["print"] = ["false"]
         fwd_path = urlunsplit(("", "", sp.path or target_path, urlencode(qs, doseq=True), ""))
         out_sz = os.path.getsize(out_path)
@@ -353,11 +387,11 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
         resp = conn.getresponse()
         st, rbody, rct = resp.status, resp.read(), resp.getheader("Content-Type", "application/json")
         conn.close()
-        if False and uploaded_name:
+        if st in (200, 201) and (want_print or q_print) and not should_intercept and uploaded_name:
             try:
                 _rj = json.loads(rbody.decode("utf-8", errors="ignore"))
                 _fn_base = (_rj.get("item", {}).get("path") or _rj.get("files", {}).get("local", {}).get("path") or os.path.basename(uploaded_name))
-                _cfs_delayed_sd_start(_fn_base, _m_cmds)
+                _cfs_wait_meta_and_start(_fn_base, _m_cmds, _m_ws)
             except Exception:
                 pass
 
