@@ -58,7 +58,7 @@ To uninstall, run **`2) Remove Menu` -> `20) Remove CFS-C Material Database Edit
 ## Automatic Multi-Language Support (21 Languages)
 * Automatically detects your active **Mainsail** or **Fluidd** UI language (with browser locale fallback) and live-translates all controls, tables, and modals across all 21 Mainsail/Fluidd languages—or lets you pick a fixed language in **Settings -> Language / Sprache**.
 
-### Spoolman Slot Mapping, Auto-Location & Pre-Print Weight Guard
+### 🗄️ Spoolman Slot Mapping, Auto-Location & Pre-Print Weight Guard
 - **Slot Mapping with `[Location]` Tag (`CFS Slots ↔ Spoolman Spools`):** Displays `#ID Vendor Name (Remainingg) [Location]` so multiple spools of the same filament can be told apart immediately.
 - **Automatic Location Sync (`CFS-C 1A`–`1D` ↔ `Regal`):** Automatically updates the spool's `location` in Spoolman when inserted into a CFS-C bay and restores `Regal` (`default_spool_location`) when unloaded.
 - **Pre-Print Remaining Weight Guard:** Checks G-Code filament usage (`; filament_used_g` / `; filament_used_mm` + `5 g` buffer) against Spoolman's `remaining_weight` during slicer upload and `/cfs-gate/check`, opening **Map & Print** automatically if a spool would run out mid-print.

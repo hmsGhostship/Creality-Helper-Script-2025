@@ -66,7 +66,7 @@ Unified 1-click installation and removal for the **FLY-LLL Plus** external buffe
 * **One-Click Live Switching (`NEXUSP_OFF_EXTERNAL_SPOOL` / `NEXUSP_ON_CFS` / `TOGGLE_NEXUSP` / `NEXUSP_STATUS`):** Switch modes at any time in Mainsail/Fluidd without rebooting. When switching to External Spool while CFS-C filament is still loaded in the extruder, `NEXUSP_OFF_EXTERNAL_SPOOL` automatically holds the nozzle temperature (`>= 240 °C`), executes `BOX_RETRUDE_MATERIAL`, verifies completion (`T1.filament = None` and extruder sensor empty), pauses `nexusp`, and plays the 4-tone confirmation fanfare. (Blocked automatically if external filament is still present in `^PD7`.)
 * **Standard `K1_2025` (Non-CFS) Support:** Installs a dedicated, lightweight runout sensor configuration (`lll_plus_sensor_nocfs.cfg`) on `^PD7` that cleanly triggers `PAUSE` during active prints when the external spool runs out.
 
-### Slot Editor Vendor Filtering, Spoolman Remaining Weight & Map & Print Tool Fix
+### 🎛️ Slot Editor Vendor Filtering, Spoolman Remaining Weight & Map & Print Tool Fix
 - **Cascading Vendor Dropdown:** Choosing a **Vendor** in the CFS-C slot modal filters the **Name** dropdown to profiles from that brand; choosing **All Vendors** restores the full list.
 - **Spoolman Remaining Weight Fallback (`SM · xx% (xxxg)`):** When a spool has no RFID tag (`total_len = 0`), the slot tile queries `/api/spoolman_slots` and displays the remaining percentage and weight tracked by Spoolman.
 - **Single-Extruder Non-`T0` Tool Parsing (`; filament: N`):** **Map & Print** now parses OrcaSlicer's `; filament: N` header when `; filament_used_g` is absent, ensuring objects sliced on filament `#2`–`#4` map the exact `Tn` tool (`BOX_MODIFY_TN`) to the selected CFS-C bay.
