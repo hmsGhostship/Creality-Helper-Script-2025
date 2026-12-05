@@ -30,10 +30,10 @@ def _cfs_color_to_hex(val):
     s = _re.sub(r"[^0-9A-F]", "", s)
     return s[-6:] if len(s) >= 6 else ""
 
-def _cfs_has_matching_materials(gcode_bytes):
+def _cfs_match_and_cmds(gcode_bytes):
     try:
-        head = (gcode_bytes[:131072] + b"\\n" + gcode_bytes[-262144:]).decode("utf-8", errors="ignore")
-        types, colors, used_mm, used_g = [], [], [], []
+        head = (gcode_bytes[:131072] + b"\n" + gcode_bytes[-262144:]).decode("utf-8", errors="ignore")
+        types, colors, used_mm, used_g, fil_hdr = [], [], [], [], []
         for line in head.splitlines():
             if line.startswith("; filament_type ="):
                 types = [t.strip().upper().replace("-", "") for t in line.split("=", 1)[1].split(";")]
@@ -44,9 +44,15 @@ def _cfs_has_matching_materials(gcode_bytes):
                 used_mm = [float(x.strip() or 0) for x in line.split("=", 1)[1].split(";")]
             elif line.startswith("; filament_used_g ="):
                 used_g = [float(x.strip() or 0) for x in line.split("=", 1)[1].split(";")]
+            elif line.startswith("; filament:"):
+                fil_hdr = [int(x.strip()) - 1 for x in _re.split(r"[;,\s]+", line.split(":", 1)[1].strip()) if x.strip().isdigit() and int(x.strip()) > 0]
         used = [i for i, mm in enumerate(used_mm) if mm > 0.01]
+        if not used and fil_hdr:
+            for n in fil_hdr:
+                if n not in used:
+                    used.append(n)
         if not used:
-            used = sorted({int(m.group(1)) for m in _re.finditer(r'(?m)^T([0-3])', head)})
+            used = sorted({int(m.group(1)) for m in _re.finditer(r"(?m)^T([0-9]+)\b", head)})
         if not used:
             used = [0]
         def _base_mat(m):
@@ -67,14 +73,14 @@ def _cfs_has_matching_materials(gcode_bytes):
             c = colors[t] if t < len(colors) else (colors[0] if colors else "")
             g_req = used_g[t] if t < len(used_g) else ((used_mm[t] * 0.00298) if t < len(used_mm) else 0.0)
             if m:
-                reqs.append((_base_mat(m), c, float(g_req or 0.0)))
+                reqs.append((t, _base_mat(m), c, float(g_req or 0.0)))
         if not reqs:
-            return True
+            return True, []
         con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
         row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
         con.close()
         if not row:
-            return False
+            return False, []
         raw_boxes = json.loads(row[0])
         sm_rem = {}
         try:
@@ -89,30 +95,34 @@ def _cfs_has_matching_materials(gcode_bytes):
             bdata = raw_boxes.get(bid)
             if not isinstance(bdata, dict):
                 continue
-            bnum = bid.lstrip("T") or "1"
+            bnum = int(bid.lstrip("T") or "1")
             for idx, sl in enumerate(bdata.get("list", [])):
                 if sl.get("enable") == 1 and str(sl.get("type", "")).strip():
                     sid = f"{bnum}{chr(65 + idx)}"
-                    avail.append([_base_mat(sl.get("type", "")), _cfs_color_to_hex(sl.get("color", "")), sm_rem.get(sid)])
+                    tn = (bnum - 1) * 4 + idx
+                    avail.append([_base_mat(sl.get("type", "")), _cfs_color_to_hex(sl.get("color", "")), sm_rem.get(sid), tn])
         pool = [list(x) for x in avail]
-        for rm, rc, rg in reqs:
-            hit = next((i for i, (am, ac, arem) in enumerate(pool) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
+        cmds = []
+        for rt, rm, rc, rg in reqs:
+            hit = next((i for i, (am, ac, arem, atn) in enumerate(pool) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
             if hit is not None:
+                cmds.append(f"BOX_MODIFY_TN T{rt}=T{pool[hit][3]}")
                 if pool[hit][2] is not None and rg > 0:
                     pool[hit][2] -= rg
                 continue
-            same_idx = next((i for i, (am, ac, arem) in enumerate(avail) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
+            same_idx = next((i for i, (am, ac, arem, atn) in enumerate(avail) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
             if same_idx is not None:
+                cmds.append(f"BOX_MODIFY_TN T{rt}=T{avail[same_idx][3]}")
                 if avail[same_idx][2] is not None and rg > 0:
                     avail[same_idx][2] -= rg
                 continue
-            return False
-        return True
+            return False, []
+        return True, cmds
     except Exception:
-        return True
+        return True, []
 
-
-
+def _cfs_has_matching_materials(gcode_bytes):
+    return bool(_cfs_match_and_cmds(gcode_bytes)[0])
 def _sanitize_obj_ascii(raw_name):
     import unicodedata
     s = raw_name.strip().strip('"').strip("'")
