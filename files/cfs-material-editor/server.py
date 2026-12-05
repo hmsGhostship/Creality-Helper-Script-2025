@@ -311,6 +311,9 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
                         continue
                     hdr_raw, val = part.split(b"\r\n\r\n", 1)
                     hdr_str = hdr_raw.decode("utf-8", errors="ignore")
+                    if 'filename="' in hdr_str and _m_ok and _m_cmds:
+                        fout.write(hdr_raw + b"\r\n\r\n" + _cfs_rewrite_tn_in_gcode(val, _m_cmds))
+                        continue
                     if 'name="print"' in hdr_str and want_print and should_intercept:
                         fout.write(hdr_raw + b"\r\n\r\nfalse\r\n")
                     elif _re.search(r'filename="([^"]+)"', hdr_str) and uploaded_name.lower().endswith((".gcode", ".gco", ".g")):
