@@ -245,7 +245,7 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
                 if fn_m:
                     uploaded_name = fn_m.group(1)
                     raw_val = val[:-2] if val.endswith(b"\r\n") else val
-                    head_tail = raw_val[:131072] + b"\n" + raw_val[-131072:]
+                    head_tail = raw_val[:131072] + b"\n" + raw_val[-262144:]
                     _m_ok, _m_cmds = _cfs_match_and_cmds(head_tail)
                     if _m_ok and _m_cmds and not _PENDING_ORCA_PRINT.get("enabled", True):
                         _cfs_apply_cmds_to_klipper(_m_cmds)
