@@ -241,15 +241,23 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
       }
       const usedMatch = txt.match(/^;\s*filament_used_g\s*=\s*(.+)$/m) || txt.match(/^;\s*filament used \[g\]\s*=\s*(.+)$/m);
       const usedArr = usedMatch ? usedMatch.slice(1, 2).join("").split(/[;,]+/).map((x) => parseFloat(x.trim()) || 0) : [];
+      const filHdrMatch = txt.match(/^;\s*filament\s*:\s*(.+)$/m);
+      const filHdrIds = filHdrMatch ? filHdrMatch.slice(1, 2).join("").split(/[;,\s]+/).map((x) => parseInt(x.trim(), 10) - 1).filter((n) => !isNaN(n) && n >= 0) : [];
 
-      const count = Math.max(types.length, cols.length, usedArr.length, 1);
+      const count = Math.max(types.length, cols.length, usedArr.length, filHdrIds.length ? Math.max(...filHdrIds) + 1 : 1, 1);
       const fnm = path.match(/(?:_|\b)(PLA-CF|PETG-CF|PA-CF|ASA|ABS|PETG|TPU|PLA|PA|PC)(?:_|\b)/i);
       const fb = fnm ? fnm.slice(1, 2).join("").toUpperCase() : "PLA";
 
       const toolIds = [];
-      for (let i = 0; i < count; i++) {
-        if (usedArr.length && usedArr.slice(i, i + 1).pop() <= 0 && count > 1) continue;
-        toolIds.push(i);
+      if (usedArr.length) {
+        for (let i = 0; i < count; i++) {
+          if (usedArr.slice(i, i + 1).pop() <= 0 && count > 1) continue;
+          toolIds.push(i);
+        }
+      } else if (filHdrIds.length) {
+        filHdrIds.forEach((n) => { if (!toolIds.includes(n)) toolIds.push(n); });
+      } else {
+        for (let i = 0; i < count; i++) toolIds.push(i);
       }
       if (!toolIds.length) toolIds.push(0);
 
