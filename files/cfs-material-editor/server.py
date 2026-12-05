@@ -60,7 +60,7 @@ def _cfs_has_matching_materials(gcode_bytes):
             return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)) if len(h) == 6 else None
         def _cmatch(c1, c2):
             a, b = _rgb(c1), _rgb(c2)
-            return True if (not a or not b) else (abs(a[0] - b[0]) <= 35 and abs(a[1] - b[1]) <= 35 and abs(a[2] - b[2]) <= 35)
+            return True if (not a or not b) else (abs(a[0] - b[0]) <= 65 and abs(a[1] - b[1]) <= 65 and abs(a[2] - b[2]) <= 65)
         reqs = []
         for t in used:
             m = types[t].strip() if t < len(types) and types[t].strip() else (types[0].strip() if types else "")
