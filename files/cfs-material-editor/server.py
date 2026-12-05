@@ -127,7 +127,7 @@ def _cfs_apply_cmds_to_klipper(cmds):
     try:
         script = "\n".join(cmds)
         req = urllib.request.Request(
-            "http://127.0.0",
+            "http://localhost:7126/printer/gcode/script",
             data=json.dumps({"script": script}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST"
