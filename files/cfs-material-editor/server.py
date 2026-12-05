@@ -482,6 +482,52 @@ def get_pending():
             pass
     return set()
 
+
+def _is_printer_busy():
+    try:
+        mr_url = "http://" + "127.0.0.1" + ":7126/printer/objects/query?print_stats"
+        req = urllib.request.Request(mr_url)
+        with urllib.request.urlopen(req, timeout=1.5) as r:
+            d = json.loads(r.read().decode("utf-8", "ignore"))
+        st = (((d.get("result") or {}).get("status") or {}).get("print_stats") or {}).get("state", "")
+        return str(st).lower() in ("printing", "paused")
+    except Exception:
+        return False
+
+def _get_auto_restart_queued():
+    try:
+        if os.path.exists(PENDING_PATH):
+            d = json.load(open(PENDING_PATH, encoding="utf-8"))
+            if isinstance(d, dict):
+                return bool(d.get("auto_restart_queued"))
+    except Exception:
+        pass
+    return False
+
+def _set_auto_restart_queued(flag):
+    try:
+        pids = sorted(get_pending())
+        os.makedirs(os.path.dirname(PENDING_PATH), exist_ok=True)
+        with open(PENDING_PATH, "w", encoding="utf-8") as f:
+            json.dump({"ids": pids, "auto_restart_queued": bool(flag)}, f)
+    except Exception:
+        pass
+
+def _restart_nexusp_now():
+    subprocess.Popen(["/usr/apps/etc/init.d/CS56nexusp_service", "restart"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    clear_pending()
+
+def _handle_material_change_restart():
+    if _is_printer_busy():
+        if load_settings().get("auto_restart_cfs", True):
+            _set_auto_restart_queued(True)
+            return "queued"
+        return "busy"
+    if load_settings().get("auto_restart_cfs", True):
+        _restart_nexusp_now()
+        return "restarted"
+    return "manual"
+
 def mark_pending(ids):
     cur = get_pending()
     for i in ids:
@@ -654,7 +700,7 @@ class Handler(BaseHTTPRequestHandler):
                         "density": b.get("density", 1.24), "dry_temp": b.get("dryingTemp", 55),
                         "dry_time": b.get("dryingTime", 6), "custom": pid.isdigit() and int(pid) >= 90000, "pending": pid in get_pending()
                     })
-                self._send_json(200, {"ok": True, "has_backup": os.path.exists(BACKUP_PATH), "pending_count": len(get_pending()), "settings": load_settings(), "items": rows})
+                self._send_json(200, {"ok": True, "has_backup": os.path.exists(BACKUP_PATH), "pending_count": len(get_pending()), "auto_restart_queued": _get_auto_restart_queued(), "settings": load_settings(), "items": rows})
             except Exception as e:
                 self._send_json(500, {"ok": False, "error": str(e)})
             return
@@ -873,6 +919,17 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception as _sme:
                         sm_res = {"error": str(_sme)}
                 self._send_json(200, {"ok": True, "added": added, "updated": updated, "skipped_cf": skipped_cf, "spoolman": sm_res})
+            elif p == "/api/restart_cfs":
+                if _is_printer_busy():
+                    if load_settings().get("auto_restart_cfs", True):
+                        _set_auto_restart_queued(True)
+                        self._send_json(200, {"ok": True, "status": "queued"})
+                    else:
+                        self._send_json(200, {"ok": False, "status": "busy", "error": "Printer is busy – restart blocked until print finishes."})
+                    return
+                _restart_nexusp_now()
+                self._send_json(200, {"ok": True, "status": "restarted"})
+                return
             elif p == "/api/settings":
                 s = save_settings(body.get("settings", body)); ensure_moonraker_spoolman(s); self._send_json(200, {"ok": True, "settings": s})
             elif p == "/api/spoolman_slots":
@@ -1100,6 +1157,8 @@ def _start_spoolman_slot_watcher():
         ls, lm, lo, last_loc = None, None, False, {}
         while True:
             try:
+                if _get_auto_restart_queued() and not _is_printer_busy():
+                    _restart_nexusp_now()
                 cfg = load_settings()
                 smap = cfg.get("spoolman_slot_map") or {}
                 if cfg.get("spoolman_host"):
