@@ -167,10 +167,17 @@ LIVE_EOF
 
         install_fluidd_status_bar
 
+        # Disable firmware forced bed mesh in [gcode_macro_cmd] so Toolbox controls OFF/FULL/ADAPTIVE
+        if grep -q "^[[:space:]]*start_with_bedmesh_cal[[:space:]]*:" "$PRINTER_CFG" 2>/dev/null; then
+          sed -i "s/^[[:space:]]*start_with_bedmesh_cal[[:space:]]*:.*/start_with_bedmesh_cal: False/" "$PRINTER_CFG"
+        elif grep -q "^\[gcode_macro_cmd\]" "$PRINTER_CFG" 2>/dev/null; then
+          sed -i "/^\[gcode_macro_cmd\]/a start_with_bedmesh_cal: False" "$PRINTER_CFG"
+        fi
+
         # Ensure CFS upload hook sanitizes non-ASCII object names for Adaptive Bed Mesh
         if [ -f "/usr/data/helper-script/files/cfs-material-editor/server.py" ] && [ -d "/usr/data/cfs-material-editor" ]; then
           cp -f "/usr/data/helper-script/files/cfs-material-editor/server.py" "/usr/data/cfs-material-editor/server.py"
-          [ -x "/etc/init.d/S99cfs_material_editor" ] && /etc/init.d/S99cfs_material_editor restart >/dev/null 2>&1 || true
+          [ -x "${INITD_FOLDER}/S99cfs_material_editor" ] && "${INITD_FOLDER}/S99cfs_material_editor" restart >/dev/null 2>&1 || true
         fi
 
         echo "Calibration Toolbox installed successfully."
@@ -204,6 +211,11 @@ remove_calib_toolbox() {
         rm -f "$TARGET_FILE"
 
         remove_fluidd_status_bar
+
+        # Restore firmware default bed mesh behavior in [gcode_macro_cmd]
+        if grep -q "^[[:space:]]*start_with_bedmesh_cal[[:space:]]*:" "$PRINTER_CFG" 2>/dev/null; then
+          sed -i "s/^[[:space:]]*start_with_bedmesh_cal[[:space:]]*:.*/start_with_bedmesh_cal: True/" "$PRINTER_CFG"
+        fi
 
         # Restore KAMP-Only if KAMP folder is present
         if [ -d "$KAMP_FOLDER" ]; then

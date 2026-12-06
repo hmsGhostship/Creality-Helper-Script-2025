@@ -302,7 +302,7 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
     };
     const cmds = reqs.map((rq, i) => {
       const sid = assigns.slice(i, i + 1).join("");
-      return sid ? `BOX_MODIFY_TN T${rq.t}=T${slotToTn(sid)}` : "";
+      const toolToTn = (t) => `T${Math.floor(t / 4) + 1}${String.fromCharCode(65 + (t % 4))}`; return sid ? `BOX_MODIFY_TN ${toolToTn(rq.t)}=T${String(sid).toUpperCase()}` : "";
     }).filter(Boolean);
     const tail = fromAutoTrigger ? "_CFS_CONFIRM_MAP" : `SDCARD_PRINT_FILE FILENAME="${fileSel.value}"`;
     const script = [...cmds, tail].join("\n");

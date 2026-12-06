@@ -109,7 +109,7 @@ def _cfs_match_and_cmds(gcode_bytes):
             hit = next((i for i, (am, ac, arem, atn) in enumerate(pool) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
             if hit is not None:
                 tn_val = pool[hit][3]
-                cmds.append(f"BOX_MODIFY_TN T{rt}=T{tn_val}")
+                cmds.append(f"BOX_MODIFY_TN T{(rt // 4) + 1}{chr(65 + (rt % 4))}=T{(tn_val // 4) + 1}{chr(65 + (tn_val % 4))}")
                 c_int = int(str(rc).lstrip("#")[:6], 16) if str(rc).lstrip("#") else 0
                 ws_upds.append({"boxId": (tn_val // 4) + 1, "materialId": tn_val % 4, "type": rm, "color": c_int, "name": f"Generic {rm}", "vendor": "Generic"})
                 if pool[hit][2] is not None and rg > 0:
@@ -118,7 +118,7 @@ def _cfs_match_and_cmds(gcode_bytes):
             same_idx = next((i for i, (am, ac, arem, atn) in enumerate(avail) if am == rm and _cmatch(rc, ac) and (arem is None or rg <= 0 or arem >= rg + 5.0)), None)
             if same_idx is not None:
                 tn_val = avail[same_idx][3]
-                cmds.append(f"BOX_MODIFY_TN T{rt}=T{tn_val}")
+                cmds.append(f"BOX_MODIFY_TN T{(rt // 4) + 1}{chr(65 + (rt % 4))}=T{(tn_val // 4) + 1}{chr(65 + (tn_val % 4))}")
                 c_int = int(str(rc).lstrip("#")[:6], 16) if str(rc).lstrip("#") else 0
                 ws_upds.append({"boxId": (tn_val // 4) + 1, "materialId": tn_val % 4, "type": rm, "color": c_int, "name": f"Generic {rm}", "vendor": "Generic"})
                 if avail[same_idx][2] is not None and rg > 0:
@@ -403,6 +403,13 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
                 fn = uploaded_name
             if fn:
                 _PENDING_ORCA_PRINT["filename"] = fn
+                _q = chr(34)
+                _fn_esc = fn.replace(_q, chr(92) + _q)
+                _cfs_apply_cmds_to_klipper([
+                    "SET_GCODE_VARIABLE MACRO=_CFS_MAP_STATE VARIABLE=awaiting VALUE=1",
+                    "SET_GCODE_VARIABLE MACRO=_CFS_MAP_STATE VARIABLE=filename VALUE='" + _q + _fn_esc + _q + "'",
+                    "SET_GCODE_VARIABLE MACRO=_CFS_MAP_STATE VARIABLE=rawparams VALUE='FILENAME=" + _q + _fn_esc + _q + "'"
+                ])
         handler.send_response(st)
         handler.send_header("Content-Type", rct)
         handler.send_header("Content-Length", str(len(rbody)))
@@ -536,6 +543,43 @@ def sync_to_spoolman(ids=None, body=None):
             res_f = _sm_req(u, "/filament", "POST", payload)
             exist_map[(br.lower(), nm.lower())] = res_f.get("id")
             added += 1
+    try:
+        key_to_pid = {}
+        for it in load_db().get("result", {}).get("list", []):
+            b, kv = it.get("base", {}), it.get("kvParam", {})
+            pid = str(b.get("id", "")).strip()
+            if pid.isdigit() and int(pid) >= 90000:
+                br = str(b.get("brand") or kv.get("filament_vendor") or "Generic").strip().lower()
+                nm = str(b.get("name") or "PLA").strip().lower()
+                key_to_pid[(br, nm)] = pid
+        fid_to_pid = {}
+        for f in _sm_req(u, "/filament"):
+            f_br = str((f.get("vendor") or {}).get("name") or "").strip().lower()
+            f_nm = str(f.get("name") or "").strip().lower()
+            pid_tag = key_to_pid.get((f_br, f_nm))
+            if not pid_tag:
+                for (k_br, k_nm), k_pid in key_to_pid.items():
+                    if f_br == k_br and f_nm.startswith(k_nm + " ("):
+                        pid_tag = k_pid
+                        break
+            if pid_tag:
+                fid_to_pid[f.get("id")] = pid_tag
+                fc = str(f.get("comment") or "").strip()
+                tag = f"Creality DB ID: {pid_tag}"
+                if tag not in fc:
+                    new_fc = f"{fc} | {tag}".strip(" |") if fc else tag
+                    _sm_req(u, f"/filament/{f.get('id')}", "PATCH", {"comment": new_fc})
+        for sp in _sm_req(u, "/spool"):
+            fid = (sp.get("filament") or {}).get("id")
+            pid_tag = fid_to_pid.get(fid)
+            if pid_tag:
+                sc = str(sp.get("comment") or "").strip()
+                tag = f"Creality DB ID: {pid_tag}"
+                if tag not in sc:
+                    new_sc = f"{sc} | {tag}".strip(" |") if sc else tag
+                    _sm_req(u, f"/spool/{sp.get('id')}", "PATCH", {"comment": new_sc})
+    except Exception:
+        pass
     return {"added": added, "updated": updated}
 
 def spoolman_online_status(body=None):
@@ -569,8 +613,11 @@ def full_sync_spoolman(body=None):
             f_br = str((f.get("vendor") or {}).get("name", "")).strip().lower()
             f_nm = str(f.get("name", "")).strip().lower()
             if (f_br, f_nm) not in valid_keys:
-                _sm_req(u, f"/filament/{fid}", "DELETE")
-                deleted += 1
+                try:
+                    _sm_req(u, f"/filament/{fid}", "DELETE")
+                    deleted += 1
+                except Exception:
+                    pass
     res["deleted"] = deleted
     return res
 
@@ -1248,6 +1295,8 @@ def _active_slot():
         raw = json.loads(next(iter(row))) if row else {}
         for bid in sorted(raw):
             bn, bd = bid.lstrip("T") or "1", raw.get(bid) or {}
+            fil = str(bd.get("filament") or "").strip().upper()
+            if fil in ("A", "B", "C", "D"): return f"{bn}{fil}"
             ci = bd.get("current_slot")
             if isinstance(ci, int) and 0 <= ci < 4: return f"{bn}{chr(65+ci)}"
             for i, sl in enumerate(bd.get("list", [])):

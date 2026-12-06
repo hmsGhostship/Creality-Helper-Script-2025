@@ -2,9 +2,6 @@
 
 set -e
 
-CFS_MAT_EDITOR_DIR="/usr/data/cfs-material-editor"
-if [ -d "/usr/apps/etc/init.d" ] && [ -w "/usr/apps/etc/init.d" ]; then CFS_MAT_EDITOR_SVC="/usr/apps/etc/init.d/S99cfs_material_editor"; else CFS_MAT_EDITOR_SVC="/etc/init.d/S99cfs_material_editor"; fi
-
 function cfs_material_editor_message(){
   top_line
   title 'CFS-C Material Database Editor (port 8088)' "${yellow}"
@@ -24,12 +21,12 @@ function install_cfs_material_editor(){
     case "${yn}" in
       Y|y)
         echo -e "${white}"
-        mkdir -p "$CFS_MAT_EDITOR_DIR"
-        cp -f "${HELPER_SCRIPT_FOLDER}/files/cfs-material-editor/server.py" "$CFS_MAT_EDITOR_DIR/server.py"
-        cp -f "${HELPER_SCRIPT_FOLDER}/files/cfs-material-editor/index.html" "$CFS_MAT_EDITOR_DIR/index.html"
-        cp -f "${HELPER_SCRIPT_FOLDER}/files/cfs-material-editor/i18n.js" "$CFS_MAT_EDITOR_DIR/i18n.js" 2>/dev/null || true
-        cp -f "${HELPER_SCRIPT_FOLDER}/files/cfs-material-editor/Send_Filament_to_K1C.bat" "$CFS_MAT_EDITOR_DIR/Send_Filament_to_K1C.bat"
-        chmod 755 "$CFS_MAT_EDITOR_DIR/server.py"
+        mkdir -p "$CFS_MAT_EDITOR_DEST_FOLDER"
+        cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER/server.py" "$CFS_MAT_EDITOR_DEST_FOLDER/server.py"
+        cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER/index.html" "$CFS_MAT_EDITOR_DEST_FOLDER/index.html"
+        cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER/i18n.js" "$CFS_MAT_EDITOR_DEST_FOLDER/i18n.js" 2>/dev/null || true
+        cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER/Send_Filament_to_K1C.bat" "$CFS_MAT_EDITOR_DEST_FOLDER/Send_Filament_to_K1C.bat"
+        chmod 755 "$CFS_MAT_EDITOR_DEST_FOLDER/server.py"
 
         cat << 'SVC' > "$CFS_MAT_EDITOR_SVC"
 #!/bin/sh
@@ -165,7 +162,7 @@ function remove_cfs_material_editor(){
         echo -e "${white}"
         [ -x "$CFS_MAT_EDITOR_SVC" ] && "$CFS_MAT_EDITOR_SVC" stop >/dev/null 2>&1 || true
         rm -f "$CFS_MAT_EDITOR_SVC"
-        rm -rf "$CFS_MAT_EDITOR_DIR"
+        rm -rf "$CFS_MAT_EDITOR_DEST_FOLDER"
 
         PY_BIN="/usr/data/moonraker/moonraker-env/bin/python"
         [ -x "$PY_BIN" ] || PY_BIN="$(command -v python3 || command -v python)"

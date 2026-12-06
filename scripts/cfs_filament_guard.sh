@@ -27,7 +27,7 @@ function install_cfs_filament_guard(){
           return
         fi
         mkdir -p "$HS_CONFIG_FOLDER"
-        cp -f "${HELPER_SCRIPT_FOLDER}/files/cfs_filament_guard/cfs_filament_guard.py" "$HS_CONFIG_FOLDER/cfs_filament_guard.py"
+        cp -f "$CFS_FIL_GUARD_SOURCE/cfs_filament_guard.py" "$HS_CONFIG_FOLDER/cfs_filament_guard.py"
         chmod +x "$HS_CONFIG_FOLDER/cfs_filament_guard.py"
 
         cat << 'EOF' > "$HS_CONFIG_FOLDER/cfs_filament_guard.cfg"

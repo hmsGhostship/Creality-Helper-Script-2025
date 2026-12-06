@@ -273,7 +273,7 @@ function remove_menu_k1_2025_cfs_c() {
            run "remove_git_backup" "remove_menu_ui_k1_2025_cfs_c"
         fi;;
       20)
-        if [ ! -d "/usr/data/cfs-material-editor" ]; then
+        if [ ! -d "$CFS_MAT_EDITOR_DEST_FOLDER" ]; then
           error_msg "CFS-C Material Database Editor is not installed!"
         else
           run "remove_cfs_material_editor" "remove_menu_ui_k1_2025_cfs_c"

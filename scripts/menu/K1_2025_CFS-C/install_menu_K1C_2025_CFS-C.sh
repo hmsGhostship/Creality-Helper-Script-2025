@@ -309,7 +309,7 @@ function install_menu_k1_2025_cfs_c() {
           run "install_git_backup" "install_menu_ui_k1_2025_cfs_c"
         fi;;
       20)
-        if [ -d "/usr/data/cfs-material-editor" ]; then
+        if [ -d "$CFS_MAT_EDITOR_DEST_FOLDER" ]; then
           error_msg "CFS-C Material Database Editor is already installed!"
         else
           run "install_cfs_material_editor" "install_menu_ui_k1_2025_cfs_c"

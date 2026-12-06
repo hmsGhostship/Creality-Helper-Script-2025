@@ -251,6 +251,14 @@ function set_paths() {
   RECCON_SERVICE_URL="${HELPER_SCRIPT_FOLDER}/files/services/S39console"
   RECCON_BIN_FILE="/usr/apps/overlay/sbin/reccon"
   RECCON_SERVICE_FILE="${INITD_FOLDER}/S39console"
+  
+  # CFS-C Material Database Editor (port 8088)
+  CFS_MAT_EDITOR_SOURCE_FOLDER="${HELPER_SCRIPT_FOLDER}/files/cfs-material-editor"
+  CFS_MAT_EDITOR_DEST_FOLDER="${USR_DATA}/cfs-material-editor"
+  CFS_MAT_EDITOR_SVC="/usr/apps/etc/init.d/S99cfs_material_editor"
+  
+  # CFS-C Pre-Print Filament Guard
+  CFS_FIL_GUARD_SOURCE="${HELPER_SCRIPT_FOLDER}/files/cfs_filament_guard"
 }
 
 function set_permissions() {
