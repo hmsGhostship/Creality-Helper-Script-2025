@@ -1336,9 +1336,24 @@ def _start_spoolman_slot_watcher():
             time.sleep(2)
     threading.Thread(target=_w, daemon=True).start()
 
+def _ensure_presets_on_boot():
+    try:
+        data = load_db()
+        items = data.get("result", {}).get("list", [])
+        tpl = next((i for i in items if i.get("base", {}).get("id") == "01001"), items[0] if items else None)
+        existing = {str(i.get("base", {}).get("id", "")) for i in items}
+        if tpl and any(r[0] not in existing for r in PRESET_PACK_7):
+            for r in PRESET_PACK_7:
+                if r[0] not in existing:
+                    items.append(build_entry(tpl, *r))
+            save_db(data)
+        else:
+            sync_all_targets(data)
+    except Exception:
+        pass
+
 if __name__ == "__main__":
-    try: sync_all_targets(load_db())
-    except Exception: pass
+    _ensure_presets_on_boot()
     _sync_spoolman_nav(load_settings())
     ensure_moonraker_spoolman()
     _start_gcode_ascii_watcher()
