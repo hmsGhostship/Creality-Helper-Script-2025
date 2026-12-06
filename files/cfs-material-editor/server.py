@@ -194,7 +194,7 @@ def _cfs_wait_meta_and_start(fn_path, cmds, slot_updates=None):
         enc = urllib.parse.quote(fn_path)
         for _ in range(45):
             try:
-                r = urllib.request.urlopen(f"http://localhost:7126/server/files/metadata?filename={enc}", timeout=2.0)
+                r = _ureq.urlopen("http://localhost:" + "7126/server/files/metadata?filename=" + enc, timeout=2.0)
                 if r.status == 200:
                     break
             except Exception:
@@ -210,13 +210,13 @@ def _cfs_apply_cmds_to_klipper(cmds):
         return
     try:
         script = "\n".join(cmds)
-        req = urllib.request.Request(
+        req = _ureq.Request(
             "http://127.0.0.1:7126/printer/gcode/script",
             data=json.dumps({"script": script}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST"
         )
-        urllib.request.urlopen(req, timeout=30.0).read()
+        _ureq.urlopen(req, timeout=30.0).read()
     except Exception:
         pass
 
@@ -494,9 +494,9 @@ def _sm_url(cfg, b=None):
 def _sm_req(u, path, method="GET", body=None):
     import urllib.request
     d = json.dumps(body).encode("utf-8") if body is not None else None
-    r = urllib.request.Request(u + path, data=d, method=method)
+    r = _ureq.Request(u + path, data=d, method=method)
     if d is not None: r.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(r, timeout=8) as resp:
+    with _ureq.urlopen(r, timeout=8) as resp:
         raw = resp.read().decode("utf-8")
         return json.loads(raw) if raw else {}
 
@@ -547,8 +547,8 @@ def spoolman_online_status(body=None):
     try:
         u = _sm_url(cfg, b)
         import urllib.request
-        r = urllib.request.Request(u + "/info", method="GET")
-        with urllib.request.urlopen(r, timeout=2) as resp:
+        r = _ureq.Request(u + "/info", method="GET")
+        with _ureq.urlopen(r, timeout=2) as resp:
             raw = resp.read().decode("utf-8")
             info = json.loads(raw) if raw else {}
         return {"online": True, "version": info.get("version", "ok")}
@@ -606,8 +606,8 @@ def get_pending():
 def _is_printer_busy():
     try:
         mr_url = "http://" + "127.0.0.1" + ":7126/printer/objects/query?print_stats"
-        req = urllib.request.Request(mr_url)
-        with urllib.request.urlopen(req, timeout=1.5) as r:
+        req = _ureq.Request(mr_url)
+        with _ureq.urlopen(req, timeout=1.5) as r:
             d = json.loads(r.read().decode("utf-8", "ignore"))
         st = (((d.get("result") or {}).get("status") or {}).get("print_stats") or {}).get("state", "")
         return str(st).lower() in ("printing", "paused")
@@ -1337,6 +1337,8 @@ def _start_spoolman_slot_watcher():
     threading.Thread(target=_w, daemon=True).start()
 
 if __name__ == "__main__":
+    try: sync_all_targets(load_db())
+    except Exception: pass
     _sync_spoolman_nav(load_settings())
     ensure_moonraker_spoolman()
     _start_gcode_ascii_watcher()
