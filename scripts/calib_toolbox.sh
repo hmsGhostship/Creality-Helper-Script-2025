@@ -169,9 +169,9 @@ LIVE_EOF
 
         # Disable firmware forced bed mesh in [gcode_macro_cmd] so Toolbox controls OFF/FULL/ADAPTIVE
         if grep -q "^[[:space:]]*start_with_bedmesh_cal[[:space:]]*:" "$PRINTER_CFG" 2>/dev/null; then
-          sed -i "s/^[[:space:]]*start_with_bedmesh_cal[[:space:]]*:.*/start_with_bedmesh_cal: False/" "$PRINTER_CFG"
+          sed -i "s/^[[:space:]]*start_with_bedmesh_cal[[:space:]]*:.*/start_with_bedmesh_cal: True/" "$PRINTER_CFG"
         elif grep -q "^\[gcode_macro_cmd\]" "$PRINTER_CFG" 2>/dev/null; then
-          sed -i "/^\[gcode_macro_cmd\]/a start_with_bedmesh_cal: False" "$PRINTER_CFG"
+          sed -i "/^\[gcode_macro_cmd\]/a start_with_bedmesh_cal: True" "$PRINTER_CFG"
         fi
 
         # Ensure CFS upload hook sanitizes non-ASCII object names for Adaptive Bed Mesh
