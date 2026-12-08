@@ -93,6 +93,11 @@ EOF
           fi
         fi
 
+        if [ -f "$HS_FILES/mainsail/mainsail_wide_popup.js" ] && [ -f "/usr/data/mainsail/index.html" ]; then
+          cp -f "$HS_FILES/mainsail/mainsail_wide_popup.js" "/usr/data/mainsail/mainsail_wide_popup.js"
+          grep -q "mainsail_wide_popup.js" "/usr/data/mainsail/index.html" || sed -i 's|</body>|<script src="mainsail_wide_popup.js"></script></body>|' "/usr/data/mainsail/index.html"
+        fi
+
         echo -e "Info: Restarting Nginx web server..."
         restart_nginx
         
