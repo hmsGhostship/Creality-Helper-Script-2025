@@ -29,9 +29,14 @@ def merge_save_config(cfg_path=CFG_PATH):
                 cur_sec = s
                 if cur_sec not in sections:
                     sec_order.append(cur_sec)
-                sections[cur_sec] = []
+                    sections[cur_sec] = []
+                elif cur_sec != "[serial_can]":
+                    sections[cur_sec] = []
             elif cur_sec:
-                sections[cur_sec].append(ln)
+                if cur_sec == "[serial_can]" and "=" in s:
+                    k = s.split("=", 1)[0].strip()
+                    sections[cur_sec] = [x for x in sections[cur_sec] if x[3:].split("=", 1)[0].strip() != k]
+                sections[cur_sec].append(ln if ln.endswith("\n") else ln + "\n")
         else:
             out.append(ln)
 
@@ -41,8 +46,9 @@ def merge_save_config(cfg_path=CFG_PATH):
     out.append("\n" + HEADER + "\n")
     out.append("#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.\n#*#\n")
     for sec in sec_order:
-        out.append("#*# " + sec + "\n")
-        out.extend(sections[sec])
+        if sections[sec]:
+            out.append("#*# " + sec + "\n")
+            out.extend(sections[sec])
 
     tmp = cfg_path + ".merge_tmp"
     with open(tmp, "w", encoding="utf-8") as f:
