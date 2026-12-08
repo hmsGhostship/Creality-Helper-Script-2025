@@ -180,6 +180,35 @@ LIVE_EOF
           [ -x "${INITD_FOLDER}/S99cfs_material_editor" ] && "${INITD_FOLDER}/S99cfs_material_editor" restart >/dev/null 2>&1 || true
         fi
 
+        # Install and start SAVE_CONFIG merge guard (prevents duplicate SAVE_CONFIG blocks from serial_can)
+        if [ -f "$HS_FILES/creality-calib-toolbox/save_config_guard.py" ]; then
+          cp -f "$HS_FILES/creality-calib-toolbox/save_config_guard.py" "$HS_CONFIG_FOLDER/save_config_guard.py"
+          chmod 755 "$HS_CONFIG_FOLDER/save_config_guard.py"
+          cat << 'SVC' > "${INITD_FOLDER}/S98save_config_guard"
+#!/bin/sh
+DAEMON="/usr/data/printer_data/config/Helper-Script/save_config_guard.py"
+PIDFILE="/var/run/save_config_guard.pid"
+PY_BIN="/usr/data/moonraker/moonraker-env/bin/python"
+[ -x "$PY_BIN" ] || PY_BIN="$(command -v python3 || command -v python)"
+case "$1" in
+  start)
+    start-stop-daemon -S -b -m -p "$PIDFILE" -x "$PY_BIN" -- "$DAEMON"
+    ;;
+  stop)
+    start-stop-daemon -K -p "$PIDFILE" 2>/dev/null || true
+    rm -f "$PIDFILE"
+    ;;
+  restart)
+    "$0" stop
+    "$0" start
+    ;;
+esac
+SVC
+          chmod 755 "${INITD_FOLDER}/S98save_config_guard"
+          "$HS_CONFIG_FOLDER/save_config_guard.py" --once >/dev/null 2>&1 || true
+          "${INITD_FOLDER}/S98save_config_guard" restart >/dev/null 2>&1 || true
+        fi
+
         echo "Calibration Toolbox installed successfully."
         echo "Info: Restarting Klipper service..."
         restart_klipper
@@ -211,6 +240,12 @@ remove_calib_toolbox() {
         rm -f "$TARGET_FILE"
 
         remove_fluidd_status_bar
+
+        if [ -x "${INITD_FOLDER}/S98save_config_guard" ]; then
+          "${INITD_FOLDER}/S98save_config_guard" stop >/dev/null 2>&1 || true
+          rm -f "${INITD_FOLDER}/S98save_config_guard"
+        fi
+        rm -f "$HS_CONFIG_FOLDER/save_config_guard.py"
 
         # Restore firmware default bed mesh behavior in [gcode_macro_cmd]
         if grep -q "^[[:space:]]*start_with_bedmesh_cal[[:space:]]*:" "$PRINTER_CFG" 2>/dev/null; then
