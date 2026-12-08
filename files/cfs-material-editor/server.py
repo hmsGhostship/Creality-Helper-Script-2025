@@ -433,14 +433,53 @@ WEB_ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = 8088
 
 PRESET_PACK_7 = [
-    ("90001", "Sunlu",  "HighSpeed PLA",        "PLA",  "215", "220", "55",  "20",   1.24, 50, 6),
-    ("90002", "Sunlu",  "HighSpeed Matte PETG", "PETG", "245", "245", "75",  "14",   1.23, 65, 6),
-    ("90003", "Sunlu",  "PETG",                 "PETG", "245", "245", "75",  "10.5", 1.23, 65, 6),
-    ("90004", "Sunlu",  "High Speed ABS",       "ABS",  "265", "265", "100", "18",   1.08, 80, 6),
-    ("90005", "Jayo",   "HighSpeed Matte PETG", "PETG", "245", "245", "75",  "14",   1.23, 65, 6),
-    ("90006", "Eryone", "HyperSpeed ABS",         "ABS",  "265", "265", "100", "18",   1.08, 80, 6),
-    ("90007", "eSun",   "ABS+",                 "ABS",  "260", "260", "100", "15",   1.08, 80, 6),
+    ("04301", "Sunlu",  "HighSpeed PLA",        "PLA",  "215", "220", "55",  "20",   1.24, 50, 6),
+    ("05301", "Sunlu",  "HighSpeed Matte PETG", "PETG", "245", "245", "75",  "14",   1.23, 65, 6),
+    ("05302", "Sunlu",  "PETG",                 "PETG", "245", "245", "75",  "10.5", 1.23, 65, 6),
+    ("07301", "Sunlu",  "High Speed ABS",       "ABS",  "265", "265", "100", "18",   1.08, 80, 6),
+    ("05601", "Jayo",   "HighSpeed Matte PETG", "PETG", "245", "245", "75",  "14",   1.23, 65, 6),
+    ("07401", "Eryone", "HyperSpeed ABS",         "ABS",  "265", "265", "100", "18",   1.08, 80, 6),
+    ("07501", "eSun",   "ABS+",                 "ABS",  "260", "260", "100", "15",   1.08, 80, 6),
 ]
+
+CUSTOM_TYPE_RANGES = {
+    "PLA": (4301, 4999),
+    "PLA+": (4301, 4999),
+    "PLA-CF": (2501, 2999),
+    "ABS": (7301, 7999),
+    "ABS+": (7301, 7999),
+    "PETG": (5301, 5999),
+    "PETG-CF": (6501, 6999),
+    "TPU": (10501, 10999),
+    "PA": (11501, 11999),
+    "PA-CF": (12501, 12999),
+    "ASA": (19501, 19999),
+}
+
+def _is_custom_id(pid):
+    s = str(pid or "").strip()
+    if not s.isdigit():
+        return False
+    n = int(s)
+    if n >= 90000:
+        return True
+    if n in (4301, 4302, 5301, 5302, 5601, 7301, 7401, 7501):
+        return True
+    for lo, hi in CUSTOM_TYPE_RANGES.values():
+        if lo <= n <= hi:
+            return True
+    return (1501 <= n <= 1999) or (3501 <= n <= 3999) or (6501 <= n <= 6999) or (89501 <= n <= 89999)
+
+def _next_custom_id(mtype, items):
+    t = str(mtype or "PLA").strip().upper()
+    lo, hi = CUSTOM_TYPE_RANGES.get(t, (89501, 89999))
+    used = {int(str(i["base"]["id"])) for i in items if str(i.get("base", {}).get("id", "")).isdigit()}
+    for cand in range(lo, hi + 1):
+        if cand not in used:
+            return f"{cand:05d}"
+    return f"{lo:05d}"
+
+
 
 def ensure_backup():
     if os.path.exists(DB_PATH) and not os.path.exists(BACKUP_PATH):
@@ -516,7 +555,7 @@ def spoolman_preview(body=None):
         pid = str(b.get("id", "")).strip()
         br = str(b.get("brand") or kv.get("filament_vendor") or "Generic").strip()
         nm = str(b.get("name") or "PLA").strip()
-        out.append({"id": pid, "custom": pid.isdigit() and int(pid) >= 90000, "brand": br, "name": nm, "type": str(b.get("meterialType") or "PLA"), "nozzle": str(kv.get("nozzle_temperature") or "210"), "bed": str(kv.get("textured_plate_temp") or "60"), "exists": (br.lower(), nm.lower()) in exist})
+        out.append({"id": pid, "custom": _is_custom_id(pid), "brand": br, "name": nm, "type": str(b.get("meterialType") or "PLA"), "nozzle": str(kv.get("nozzle_temperature") or "210"), "bed": str(kv.get("textured_plate_temp") or "60"), "exists": (br.lower(), nm.lower()) in exist})
     return out
 
 def sync_to_spoolman(ids=None, body=None):
@@ -548,7 +587,7 @@ def sync_to_spoolman(ids=None, body=None):
         for it in load_db().get("result", {}).get("list", []):
             b, kv = it.get("base", {}), it.get("kvParam", {})
             pid = str(b.get("id", "")).strip()
-            if pid.isdigit() and int(pid) >= 90000:
+            if _is_custom_id(pid):
                 br = str(b.get("brand") or kv.get("filament_vendor") or "Generic").strip().lower()
                 nm = str(b.get("name") or "PLA").strip().lower()
                 key_to_pid[(br, nm)] = pid
@@ -601,7 +640,7 @@ def spoolman_online_status(body=None):
 
 def full_sync_spoolman(body=None):
     u = _sm_url(load_settings(), body)
-    custom_items = [it for it in load_db().get("result", {}).get("list", []) if str(it.get("base", {}).get("id", "")).isdigit() and int(it["base"]["id"]) >= 90000]
+    custom_items = [it for it in load_db().get("result", {}).get("list", []) if _is_custom_id(it.get("base", {}).get("id", ""))]
     custom_ids = [str(it["base"]["id"]).strip() for it in custom_items]
     res = sync_to_spoolman(custom_ids, body)
     valid_keys = {(str((it.get("base") or {}).get("brand") or (it.get("kvParam") or {}).get("filament_vendor") or "Generic").strip().lower(), str((it.get("base") or {}).get("name") or "PLA").strip().lower()) for it in custom_items}
@@ -867,7 +906,7 @@ class Handler(BaseHTTPRequestHandler):
                         "nozzle_init": kv.get("nozzle_temperature_initial_layer", kv.get("nozzle_temperature", "")),
                         "bed_temp": kv.get("textured_plate_temp", ""), "max_vol": kv.get("filament_max_volumetric_speed", ""),
                         "density": b.get("density", 1.24), "dry_temp": b.get("dryingTemp", 55),
-                        "dry_time": b.get("dryingTime", 6), "custom": pid.isdigit() and int(pid) >= 90000, "pending": pid in get_pending()
+                        "dry_time": b.get("dryingTime", 6), "custom": _is_custom_id(pid), "pending": pid in get_pending()
                     })
                 self._send_json(200, {"ok": True, "has_backup": os.path.exists(BACKUP_PATH), "pending_count": len(get_pending()), "auto_restart_queued": _get_auto_restart_queued(), "settings": load_settings(), "items": rows})
             except Exception as e:
@@ -990,8 +1029,7 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/save":
                 pid = str(body.get("id", "")).strip()
                 if not pid:
-                    nums = [int(i["base"]["id"]) for i in items if str(i["base"].get("id", "")).isdigit() and int(i["base"]["id"]) >= 90000]
-                    pid = str(max(nums + [90000]) + 1)
+                    pid = _next_custom_id(body.get("type", "PLA"), items)
                 entry = build_entry(tpl, pid, (body.get("brand") or "").strip() or "Custom", (body.get("name") or "").strip() or "Custom", body.get("type","PLA"),
                                     body.get("nozzle_temp",215), body.get("nozzle_init",215), body.get("bed_temp",60),
                                     body.get("max_vol",15), body.get("density",1.24), body.get("dry_temp",55), body.get("dry_time",6))
@@ -1012,7 +1050,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True, "id": pid, "spoolman": sm_res})
             elif p == "/api/delete":
                 pid = str(body.get("id", "")).strip()
-                if not (pid.isdigit() and int(pid) >= 90000):
+                if not (_is_custom_id(pid)):
                     self._send_json(400, {"ok": False, "error": "Stock entries are protected."}); return
                 target = next((i for i in items if str(i.get("base", {}).get("id", "")) == pid), None)
                 data["result"]["list"] = [i for i in items if str(i.get("base", {}).get("id", "")) != pid]
@@ -1084,19 +1122,18 @@ class Handler(BaseHTTPRequestHandler):
                     mvol = val(cfg, "filament_max_volumetric_speed", "15")
                     dens = val(cfg, "filament_density", "1.24")
                     dry_t = 80 if "ABS" in mtype.upper() or "ASA" in mtype.upper() else (65 if "PETG" in mtype.upper() else 50)
-                    match = next((it for it in items if str(it.get("base", {}).get("id", "")).isdigit() and int(it["base"]["id"]) >= 90000 and it["base"].get("brand","").lower() == brand.lower() and it["base"].get("name","").lower() == full_name.lower()), None)
+                    match = next((it for it in items if _is_custom_id(it.get("base", {}).get("id", "")) and it["base"].get("brand","").lower() == brand.lower() and it["base"].get("name","").lower() == full_name.lower()), None)
                     if match:
                         pid = match["base"]["id"]
                         idx = items.index(match)
                         items[idx] = build_entry(tpl, pid, brand, full_name, mtype, t_noz, t_ini, t_bed, mvol, dens, dry_t, 6)
                         updated += 1
                     else:
-                        nums = [int(i["base"]["id"]) for i in items if str(i["base"].get("id", "")).isdigit() and int(i["base"]["id"]) >= 90000]
-                        pid = str(max(nums or (90000,)) + 1)
+                        pid = _next_custom_id(mtype, items)
                         items.append(build_entry(tpl, pid, brand, full_name, mtype, t_noz, t_ini, t_bed, mvol, dens, dry_t, 6))
                         added += 1
                 save_db(data)
-                cust_ids = [str(i.get("base", {}).get("id", "")) for i in items if str(i.get("base", {}).get("id", "")).isdigit() and int(i["base"]["id"]) >= 90000]
+                cust_ids = [str(i.get("base", {}).get("id", "")) for i in items if _is_custom_id(i.get("base", {}).get("id", ""))]
                 mark_pending(tuple(cust_ids))
                 sm_res = None
                 if load_settings().get("spoolman_mode") in ("autopush", "autosync") and spoolman_online_status().get("online"):

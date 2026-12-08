@@ -65,7 +65,7 @@
     <input id="q" type="search" placeholder="Search by brand, name, type or ID..." oninput="render()">
     <select id="fBrand" onchange="render()"><option value="">All Brands</option></select>
     <select id="fType" onchange="render()"><option value="">All Types</option></select>
-    <select id="fScope" onchange="render()"><option value="">All Entries</option><option value="custom">Custom Only (90001+)</option><option value="stock">Stock Only</option></select>
+    <select id="fScope" onchange="render()"><option value="">All Entries</option><option value="custom">Custom Only (04301+ / 05301+)</option><option value="stock">Stock Only</option></select>
   </div>
   <table>
     <thead><tr>
@@ -97,7 +97,7 @@
   <div style="font-size:12px;color:#aaa;margin-bottom:10px">Select which filament profiles should be pushed to your Spoolman server:</div>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
     <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;color:#eee"><input id="smAll" type="checkbox" style="width:auto" onchange="toggleAllSm(this.checked)"> Select / Deselect All</label>
-    <select id="smScope" onchange="renderSmList()" style="width:auto"><option value="custom">Custom Only (90001+)</option><option value="all">All Profiles</option></select>
+    <select id="smScope" onchange="renderSmList()" style="width:auto"><option value="custom">Custom Only (04301+ / 05301+)</option><option value="all">All Profiles</option></select>
   </div>
   <div id="smList" style="max-height:300px;overflow:auto;border:1px solid #333;border-radius:6px;background:#111;padding:6px"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
@@ -120,7 +120,7 @@
   <div style="margin:12px 0;padding:10px;background:#111;border:1px solid #333;border-radius:6px">
     <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;color:#eee;font-size:13px">
       <input id="s_edit_stock" type="checkbox" style="width:auto;margin-top:3px">
-      <span><strong>Allow editing stock profiles (Creality / Generic)</strong><br><span style="color:#aaa;font-size:12px">Disabled by default to protect factory entries. Use Clone to create an editable custom copy (90001+), or enable this option to modify stock entries directly.</span></span>
+      <span><strong>Allow editing stock profiles (Creality / Generic)</strong><br><span style="color:#aaa;font-size:12px">Disabled by default to protect factory entries. Use Clone to create an editable custom copy (04301+ / 05301+), or enable this option to modify stock entries directly.</span></span>
     </label>
   </div>
   <div style="margin:12px 0;padding:10px;background:#111;border:1px solid #333;border-radius:6px">
@@ -182,8 +182,8 @@
   <div class="box">
     <h2 id="mTitle" style="margin:0">Edit Filament</h2>
     <div class="grid">
-      <label>ID (empty = auto 90001+)<input id="f_id" placeholder="90008"></label>
-      <label>Material Type<select id="f_type"><option>PLA</option><option>PLA-Silk</option><option>PETG</option><option>ABS</option><option>ASA</option><option>TPU</option><option>PA</option><option>PP</option><option>PC</option></select></label>
+      <label>ID (Auto)<input id="f_id" placeholder="04303" readonly style="opacity:0.75;cursor:not-allowed"></label>
+      <label>Material Type<select id="f_type" onchange="if(!document.getElementById('f_id').disabled){const nid=_calcNextTypeId(this.value);document.getElementById('f_id').value=nid;document.getElementById('f_id').placeholder=nid;}"><option>PLA</option><option>PLA+</option><option>PLA Pro</option><option>PLA Matte</option><option>PLA-Silk</option><option>PLA HighSpeed</option><option>PLA Tough</option><option>PLA Wood</option><option>PLA Marble</option><option>PLA Glow</option><option>PLA Transparent</option><option>PLA Aero</option><option>PLA-CF</option><option>PLA-GF</option><option>PETG</option><option>PETG+</option><option>PETG Pro</option><option>PETG Matte</option><option>PETG HighSpeed</option><option>PETG Transparent</option><option>PCTG</option><option>PETG-CF</option><option>PETG-GF</option><option>ABS</option><option>ABS+</option><option>ABS Pro</option><option>ABS HighSpeed</option><option>ABS-CF</option><option>ABS-GF</option><option>ASA</option><option>ASA HighSpeed</option><option>ASA-CF</option><option>ASA-GF</option><option>TPU</option><option>TPU 95A</option><option>TPU 85A</option><option>TPU 98A</option><option>TPU HighSpeed</option><option>TPE</option><option>PA</option><option>PA6</option><option>PA12</option><option>PAHT</option><option>PA-CF</option><option>PA6-CF</option><option>PA12-CF</option><option>PA-GF</option><option>PC</option><option>PC-ABS</option><option>PC-PBT</option><option>PC-CF</option><option>PET</option><option>PET-CF</option><option>HIPS</option><option>PP</option><option>PP-CF</option><option>PP-GF</option><option>PVA</option><option>BVOH</option><option>POM</option><option>PVB</option></select></label>
       <label>Brand / Vendor<input id="f_brand" placeholder="Sunlu"></label>
       <label>Profile Name<input id="f_name" placeholder="HighSpeed PLA"></label>
       <label>Nozzle (°C)<input id="f_noz" type="number" value="215"></label>
@@ -265,7 +265,7 @@ async function triggerHeaderSpoolmanSync(){
   if(!online)return alert('Spoolman is offline or unreachable. Sync aborted.');
   if(mode==='manual'){openSmModal();return;}
   const ids=ITEMS.filter(x=>x.custom).map(x=>x.id);
-  if(!ids.length)return msg('No custom profiles (90001+) to sync');
+  if(!ids.length)return msg('No custom profiles (04301+ / 05301+) to sync');
   const btn=$('btnSmMode');btn.disabled=true;
   try{
     const r=await(await fetch('api/spoolman_sync',{method:'POST',body:JSON.stringify({ids,full_sync:(mode==='autosync')})})).json();
@@ -383,7 +383,25 @@ function render(){
       ${x.custom?`<button class="del" onclick="delItem('${x.id}')">Delete</button>`:''}
     </td></tr>`).join('');
 }
-function openNew(){$('mTitle').textContent='New Filament';$('f_id').value='';$('f_id').disabled=false;$('f_brand').value='';$('f_name').value='';$('modal').classList.add('open')}
+function _calcNextTypeId(mtype) {
+  const t = String(mtype || "PLA").trim().toUpperCase();
+  let lo = 89501, hi = 89999;
+  if (t.startsWith("PLA-CF") || t.startsWith("PLA-GF")) { lo = 2501; hi = 2999; }
+  else if (t.startsWith("PLA")) { lo = 4301; hi = 4999; }
+  else if (t.startsWith("PETG-CF") || t.startsWith("PETG-GF")) { lo = 6501; hi = 6999; }
+  else if (t.startsWith("PETG") || t === "PCTG") { lo = 5301; hi = 5999; }
+  else if (t.startsWith("ABS")) { lo = 7301; hi = 7999; }
+  else if (t.startsWith("ASA")) { lo = 19501; hi = 19999; }
+  else if (t.startsWith("TPU")) { lo = 10501; hi = 10999; }
+  else if (t.startsWith("PA-") || t.startsWith("PA6-") || t.startsWith("PA12-")) { lo = 12501; hi = 12999; }
+  else if (t.startsWith("PA")) { lo = 11501; hi = 11999; }
+  const used = new Set((typeof ITEMS !== "undefined" ? ITEMS : []).map(x => parseInt(x.id, 10)).filter(n => !isNaN(n)));
+  for (let c = lo; c <= hi; c++) {
+    if (!used.has(c)) return String(c).padStart(5, "0");
+  }
+  return String(lo).padStart(5, "0");
+}
+function openNew(){$('mTitle').textContent='New Filament';$('f_id').value=_calcNextTypeId($('f_type').value);$('f_id').disabled=false;$('f_brand').value='';$('f_name').value='';$('modal').classList.add('open')}
 function openEdit(x,clone){
   $('mTitle').textContent=clone?'Clone Filament':'Edit Filament';
   $('f_id').value=clone?'':x.id;$('f_id').disabled=!clone&&!x.custom;
