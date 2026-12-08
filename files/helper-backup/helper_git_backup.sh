@@ -33,7 +33,7 @@ if [ -z "$(git status --porcelain)" ]; then
 fi
 
 # 1. Intercepting a custom message
-COMMIT_MSG="$1"
+COMMIT_MSG="$*"
 if [ -z "${COMMIT_MSG}" ]; then
     COMMIT_MSG="Automatisches Helper-Script Backup: $(date +'%Y-%m-%d %H:%M:%S')"
 fi
