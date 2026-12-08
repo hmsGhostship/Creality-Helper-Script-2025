@@ -111,18 +111,14 @@
 </div>
 <div id="setModal" class="modal"><div class="box">
   <h3>Editor Settings</h3>
-  <div style="margin:12px 0;padding:10px;background:#111;border:1px solid #333;border-radius:6px">
-    <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;color:#eee;font-size:13px">
-      <input id="s_allow_cf" type="checkbox" style="width:auto;margin-top:3px">
-      <span><strong>Include abrasive CF/GF materials</strong><br><span style="color:#f59e0b;font-size:12px">Warning: Carbon/Glass fiber filaments (PLA-CF, PETG-CF, PA-CF) cause severe wear in CFS-C feeders and tubes. Only enable if you intentionally want CF/GF selectable in the editor and Windows Sender (.bat).</span></span>
-    </label>
-  </div>
-  <div style="margin:12px 0;padding:10px;background:#111;border:1px solid #333;border-radius:6px">
-    <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;color:#eee;font-size:13px">
-      <input id="s_edit_stock" type="checkbox" style="width:auto;margin-top:3px">
-      <span><strong>Allow editing stock profiles (Creality / Generic)</strong><br><span style="color:#aaa;font-size:12px">Disabled by default to protect factory entries. Use Clone to create an editable custom copy (04301+ / 05301+), or enable this option to modify stock entries directly.</span></span>
-    </label>
-  </div>
+          <div style="background:#111827;border:1px solid #374151;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px">
+      <div style="font-weight:600;color:#e6eaf2">CFS-C Material &amp; Profile Permissions</div>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#e6eaf2"><input id="s_allow_cf" type="checkbox" style="width:15px;height:15px;accent-color:#f59e0b"><span>Abrasive CF/GF materials (-CF, -GF)</span></label>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#e6eaf2"><input id="s_allow_glow" type="checkbox" style="width:15px;height:15px;accent-color:#f59e0b"><span>Glow-in-the-dark filaments (PLA Glow)</span></label>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#e6eaf2"><input id="s_allow_soft" type="checkbox" style="width:15px;height:15px;accent-color:#f59e0b"><span>Soft flexible filaments (TPU 85A, TPE)</span></label>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#e6eaf2"><input id="s_edit_stock" type="checkbox" style="width:15px;height:15px;accent-color:#f59e0b"><span>Allow editing stock profiles (Creality / Generic)</span></label>
+      <div style="font-size:11.5px;color:#fbbf24;line-height:1.4">Note: CF/GF and Glow cause heavy wear on CFS-C feeders and PTFE tubes; soft TPU/TPE can jam in long Bowden tubes.</div>
+    </div>
   <div style="margin:12px 0;padding:10px;background:#111;border:1px solid #333;border-radius:6px">
     <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;color:#eee;font-size:13px">
       <input id="s_auto_restart" type="checkbox" style="width:auto;margin-top:3px">
@@ -181,9 +177,10 @@
 <div id="modal" class="modal" onclick="if(event.target===this)closeM()">
   <div class="box">
     <h2 id="mTitle" style="margin:0">Edit Filament</h2>
+    <div id="f_cfs_warn" style="display:none;padding:8px 10px;border:1px solid #b45309;border-radius:6px;font-size:12px;line-height:1.4"></div>
     <div class="grid">
       <label>ID (Auto)<input id="f_id" placeholder="04303" readonly style="opacity:0.75;cursor:not-allowed"></label>
-      <label>Material Type<select id="f_type" onchange="if(!document.getElementById('f_id').disabled){const nid=_calcNextTypeId(this.value);document.getElementById('f_id').value=nid;document.getElementById('f_id').placeholder=nid;}"><option>PLA</option><option>PLA+</option><option>PLA Pro</option><option>PLA Matte</option><option>PLA-Silk</option><option>PLA HighSpeed</option><option>PLA Tough</option><option>PLA Wood</option><option>PLA Marble</option><option>PLA Glow</option><option>PLA Transparent</option><option>PLA Aero</option><option>PLA-CF</option><option>PLA-GF</option><option>PETG</option><option>PETG+</option><option>PETG Pro</option><option>PETG Matte</option><option>PETG HighSpeed</option><option>PETG Transparent</option><option>PCTG</option><option>PETG-CF</option><option>PETG-GF</option><option>ABS</option><option>ABS+</option><option>ABS Pro</option><option>ABS HighSpeed</option><option>ABS-CF</option><option>ABS-GF</option><option>ASA</option><option>ASA HighSpeed</option><option>ASA-CF</option><option>ASA-GF</option><option>TPU</option><option>TPU 95A</option><option>TPU 85A</option><option>TPU 98A</option><option>TPU HighSpeed</option><option>TPE</option><option>PA</option><option>PA6</option><option>PA12</option><option>PAHT</option><option>PA-CF</option><option>PA6-CF</option><option>PA12-CF</option><option>PA-GF</option><option>PC</option><option>PC-ABS</option><option>PC-PBT</option><option>PC-CF</option><option>PET</option><option>PET-CF</option><option>HIPS</option><option>PP</option><option>PP-CF</option><option>PP-GF</option><option>PVA</option><option>BVOH</option><option>POM</option><option>PVB</option></select></label>
+      <label>Material Type<select id="f_type" onchange="if(!document.getElementById('f_id').disabled){const nid=_calcNextTypeId(this.value);document.getElementById('f_id').value=nid;document.getElementById('f_id').placeholder=nid;}_updateCfsWarn(this.value);"><option>PLA</option><option>PLA+</option><option>PLA Pro</option><option>PLA Matte</option><option>PLA-Silk</option><option>PLA HighSpeed</option><option>PLA Tough</option><option>PLA Wood</option><option>PLA Marble</option><option>PLA Glow</option><option>PLA Transparent</option><option>PLA Aero</option><option>PLA-CF</option><option>PLA-GF</option><option>PETG</option><option>PETG+</option><option>PETG Pro</option><option>PETG Matte</option><option>PETG HighSpeed</option><option>PETG Transparent</option><option>PCTG</option><option>PETG-CF</option><option>PETG-GF</option><option>ABS</option><option>ABS+</option><option>ABS Pro</option><option>ABS HighSpeed</option><option>ABS-CF</option><option>ABS-GF</option><option>ASA</option><option>ASA HighSpeed</option><option>ASA-CF</option><option>ASA-GF</option><option>TPU</option><option>TPU 95A</option><option>TPU 85A</option><option>TPU 98A</option><option>TPU HighSpeed</option><option>TPE</option><option>PA</option><option>PA6</option><option>PA12</option><option>PAHT</option><option>PA-CF</option><option>PA6-CF</option><option>PA12-CF</option><option>PA-GF</option><option>PC</option><option>PC-ABS</option><option>PC-PBT</option><option>PC-CF</option><option>PET</option><option>PET-CF</option><option>HIPS</option><option>PP</option><option>PP-CF</option><option>PP-GF</option><option>PVA</option><option>BVOH</option><option>POM</option><option>PVB</option></select></label>
       <label>Brand / Vendor<input id="f_brand" placeholder="Sunlu"></label>
       <label>Profile Name<input id="f_name" placeholder="HighSpeed PLA"></label>
       <label>Nozzle (°C)<input id="f_noz" type="number" value="215"></label>
@@ -297,16 +294,16 @@ async function pushSelectedSpoolman(){
   if(!r.ok)return alert(r.error);
   closeSmModal();msg(`Spoolman: ${r.added} added, ${r.updated||0} updated`);
 }
-function openSettings(){document.getElementById('s_allow_cf').checked=!!SETTINGS.allow_cf;document.getElementById('s_edit_stock').checked=!!SETTINGS.allow_edit_stock;document.getElementById('s_auto_restart').checked=(SETTINGS.auto_restart_cfs!==false);$('s_sm_host').value=SETTINGS.spoolman_host||'';$('s_sm_port').value=SETTINGS.spoolman_port||7912;$('s_sm_mode').value=(SETTINGS.spoolman_mode&&SETTINGS.spoolman_mode!=='off')?SETTINGS.spoolman_mode:'manual';$('smStatus').textContent='';$('setModal').classList.add('open')}
+function openSettings(){document.getElementById('s_allow_cf').checked=!!SETTINGS.allow_cf;if(document.getElementById('s_allow_glow'))document.getElementById('s_allow_glow').checked=!!SETTINGS.allow_glow;if(document.getElementById('s_allow_soft'))document.getElementById('s_allow_soft').checked=!!SETTINGS.allow_soft;document.getElementById('s_edit_stock').checked=!!SETTINGS.allow_edit_stock;document.getElementById('s_auto_restart').checked=(SETTINGS.auto_restart_cfs!==false);$('s_sm_host').value=SETTINGS.spoolman_host||'';$('s_sm_port').value=SETTINGS.spoolman_port||7912;$('s_sm_mode').value=(SETTINGS.spoolman_mode&&SETTINGS.spoolman_mode!=='off')?SETTINGS.spoolman_mode:'manual';$('smStatus').textContent='';$('setModal').classList.add('open')}
 function closeSettings(){document.getElementById('setModal').classList.remove('open')}
 async function saveSettings(){
-  const r=await (await fetch('api/settings',{method:'POST',body:JSON.stringify({settings:{allow_cf:document.getElementById('s_allow_cf').checked,allow_edit_stock:document.getElementById('s_edit_stock').checked,auto_restart_cfs:document.getElementById('s_auto_restart').checked,spoolman_host:$('s_sm_host').value.trim(),spoolman_port:Number($('s_sm_port').value)||7912,spoolman_mode:$('s_sm_mode').value||'manual'}})})).json();
+  const r=await (await fetch('api/settings',{method:'POST',body:JSON.stringify({settings:{allow_cf:document.getElementById('s_allow_cf').checked,allow_glow:!!(document.getElementById('s_allow_glow')&&document.getElementById('s_allow_glow').checked),allow_soft:!!(document.getElementById('s_allow_soft')&&document.getElementById('s_allow_soft').checked),allow_edit_stock:document.getElementById('s_edit_stock').checked,auto_restart_cfs:document.getElementById('s_auto_restart').checked,spoolman_host:$('s_sm_host').value.trim(),spoolman_port:Number($('s_sm_port').value)||7912,spoolman_mode:$('s_sm_mode').value||'manual'}})})).json();
   if(!r.ok)return alert(r.error);
   const prevMode=(SETTINGS.spoolman_mode&&SETTINGS.spoolman_mode!=='off')?SETTINGS.spoolman_mode:'manual';SETTINGS=r.settings;closeSettings();const on=await checkSpoolmanOnline();render();if(on&&SETTINGS.spoolman_mode!=='manual'&&prevMode==='manual'){await triggerHeaderSpoolmanSync();}else{msg('Settings saved');}
 }
 function applySettingsUI(){
   const sel=document.getElementById('f_type');
-  Array.from(sel.options).forEach(o=>{if(o.value.includes('-CF')||o.value.includes('-GF'))o.hidden=!SETTINGS.allow_cf});
+  Array.from(sel.options).forEach(o=>{const v=o.value.toUpperCase();if(v.includes('-CF')||v.includes('-GF'))o.hidden=!SETTINGS.allow_cf;else if(v==='PLA GLOW')o.hidden=!SETTINGS.allow_glow;else if(v==='TPU 85A'||v==='TPE')o.hidden=!SETTINGS.allow_soft;});
   const hasHost=!!(SETTINGS.spoolman_host&&SETTINGS.spoolman_host.trim());
   const btn=$('btnSmMode'),dot=$('smDot'),txt=$('smModeTxt');
   if(!btn)return;
@@ -401,13 +398,13 @@ function _calcNextTypeId(mtype) {
   }
   return String(lo).padStart(5, "0");
 }
-function openNew(){$('mTitle').textContent='New Filament';$('f_id').value=_calcNextTypeId($('f_type').value);$('f_id').disabled=false;$('f_brand').value='';$('f_name').value='';$('modal').classList.add('open')}
+function openNew(){$('mTitle').textContent='New Filament';$('f_id').value=_calcNextTypeId($('f_type').value);$('f_id').disabled=false;$('f_brand').value='';$('f_name').value='';_updateCfsWarn($('f_type').value);$('modal').classList.add('open')}
 function openEdit(x,clone){
   $('mTitle').textContent=clone?'Clone Filament':'Edit Filament';
   $('f_id').value=clone?'':x.id;$('f_id').disabled=!clone&&!x.custom;
   $('f_brand').value=x.brand;$('f_name').value=clone?x.name+' Copy':x.name;$('f_type').value=x.type;
   $('f_noz').value=x.nozzle_temp;$('f_nozi').value=x.nozzle_init||x.nozzle_temp;$('f_bed').value=x.bed_temp;
-  $('f_vol').value=x.max_vol;$('f_dryt').value=x.dry_temp||55;$('f_dryh').value=x.dry_time||6;
+  $('f_vol').value=x.max_vol;$('f_dryt').value=x.dry_temp||55;$('f_dryh').value=x.dry_time||6;_updateCfsWarn(x.type);
   $('modal').classList.add('open');
 }
 function closeM(){$('modal').classList.remove('open')}
@@ -456,7 +453,7 @@ async function importOrca(fileList){
   const files=await Promise.all([...fileList].map(f=>f.text()));
   let r=await (await fetch('api/import_orca',{method:'POST',body:JSON.stringify({files,allow_cf:false})})).json();
   if(!r.ok)return alert(r.error);
-  if(r.skipped_cf&&r.skipped_cf.length&&!SETTINGS.allow_cf){alert('Skipped abrasive CF/GF filament(s): '+r.skipped_cf.join(', ')+'.\nEnable "Include abrasive CF/GF materials" in Settings if needed.')}else if(r.skipped_cf&&r.skipped_cf.length&&confirm('Abrasive CF/GF filament(s) detected: '+r.skipped_cf.join(', ')+'.\nDo NOT use CF filaments in CFS-C! Import anyway?')){
+  if(r.skipped_cf&&r.skipped_cf.length&&!SETTINGS.allow_cf){alert('Skipped abrasive CF/GF filament(s): '+r.skipped_cf.join(', ')+'.\nEnable "Include abrasive CF/GF, Glow & soft TPU/TPE materials" in Settings if needed.')}else if(r.skipped_cf&&r.skipped_cf.length&&confirm('Abrasive CF/GF filament(s) detected: '+r.skipped_cf.join(', ')+'.\nDo NOT use CF filaments in CFS-C! Import anyway?')){
     r=await (await fetch('api/import_orca',{method:'POST',body:JSON.stringify({files,allow_cf:true})})).json();
   }
   $('orcaFile').value='';

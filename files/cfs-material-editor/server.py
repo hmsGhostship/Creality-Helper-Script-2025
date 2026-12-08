@@ -468,7 +468,23 @@ def _is_custom_id(pid):
     for lo, hi in CUSTOM_TYPE_RANGES.values():
         if lo <= n <= hi:
             return True
-    return (1501 <= n <= 1999) or (3501 <= n <= 3999) or (6501 <= n <= 6999) or (89501 <= n <= 89999)
+    return (3501 <= n <= 3999) or (6501 <= n <= 6999) or (89501 <= n <= 89999)
+
+def _normalize_base_mtype(mtype):
+    t = str(mtype or "PLA").strip()
+    u = t.upper()
+    for pfx in ("PLA-CF", "PLA-GF", "PETG-CF", "PETG-GF", "ABS-CF", "ABS-GF", "ASA-CF", "ASA-GF", "PA-CF", "PA6-CF", "PA12-CF", "PA-GF", "PC-CF", "PET-CF", "PP-CF", "PP-GF"):
+        if u.startswith(pfx):
+            return pfx
+    if u.startswith("PLA"): return "PLA"
+    if u.startswith("PETG") or u == "PCTG": return "PETG"
+    if u.startswith("ABS"): return "ABS"
+    if u.startswith("ASA"): return "ASA"
+    if u.startswith("TPU") or u == "TPE": return "TPU"
+    if u.startswith("PA"): return "PA"
+    if u.startswith("PC"): return "PC"
+    if u.startswith("PET"): return "PET"
+    return t
 
 def _next_custom_id(mtype, items):
     t = str(mtype or "PLA").strip().upper()
@@ -1030,7 +1046,7 @@ class Handler(BaseHTTPRequestHandler):
                 pid = str(body.get("id", "")).strip()
                 if not pid:
                     pid = _next_custom_id(body.get("type", "PLA"), items)
-                entry = build_entry(tpl, pid, (body.get("brand") or "").strip() or "Custom", (body.get("name") or "").strip() or "Custom", body.get("type","PLA"),
+                entry = build_entry(tpl, pid, (body.get("brand") or "").strip() or "Custom", (body.get("name") or "").strip() or body.get("type","Custom"), _normalize_base_mtype(body.get("type","PLA")),
                                     body.get("nozzle_temp",215), body.get("nozzle_init",215), body.get("bed_temp",60),
                                     body.get("max_vol",15), body.get("density",1.24), body.get("dry_temp",55), body.get("dry_time",6))
                 for idx, it in enumerate(items):
