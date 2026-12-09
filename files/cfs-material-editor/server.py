@@ -870,6 +870,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if urlparse(self.path).path == "/cfs-gate/slots":
             try:
+                try:
+                    _r = _ureq.urlopen("http://127.0.0.1:" + "7126/printer/objects/query?gcode_macro%20_LLL_WATCHER_STATE", timeout=0.6)
+                    _jd = json.loads(_r.read().decode("utf-8", errors="ignore"))
+                    if int((_jd.get("result", {}).get("status", {}).get("gcode_macro _LLL_WATCHER_STATE") or {}).get("nexusp_paused", 0)) == 1:
+                        self._send_json(200, {"slots": [], "nexusp_paused": True})
+                        return
+                except Exception:
+                    pass
                 con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
                 row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
                 con.close()
