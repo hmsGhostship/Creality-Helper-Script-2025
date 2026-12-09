@@ -304,7 +304,11 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
       const sid = assigns.slice(i, i + 1).join("");
       const toolToTn = (t) => `T${Math.floor(t / 4) + 1}${String.fromCharCode(65 + (t % 4))}`; return sid ? `BOX_MODIFY_TN ${toolToTn(rq.t)}=T${String(sid).toUpperCase()}` : "";
     }).filter(Boolean);
-    const tail = fromAutoTrigger ? "_CFS_CONFIRM_MAP" : `SDCARD_PRINT_FILE FILENAME="${fileSel.value}"`;
+    if (!fromAutoTrigger && cmds.length === 0 && slots.some(s => s && s.active)) {
+      if (!confirm("CFS-C filament is currently loaded! Printing without a CFS slot uses the external spool holder and will trigger FR0121 unless you retract the CFS-C filament first.\n\nContinue anyway?")) return;
+    }
+    const useCfsFlag = cmds.length > 0 ? " USECFS=1" : "";
+    const tail = fromAutoTrigger ? "_CFS_CONFIRM_MAP" : `SDCARD_PRINT_FILE FILENAME="${fileSel.value}"${useCfsFlag}`;
     const script = [...cmds, tail].join("\n");
     close();
     await fetch("/printer/gcode/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ script }) });

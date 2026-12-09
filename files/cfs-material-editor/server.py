@@ -76,7 +76,7 @@ def _cfs_match_and_cmds(gcode_bytes):
             if m:
                 reqs.append((t, _base_mat(m), c, float(g_req or 0.0)))
         if not reqs:
-            return True, []
+            return True, [], []
         con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
         row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
         con.close()
@@ -133,7 +133,8 @@ def _cfs_delayed_sd_start(fn_path, cmds):
     import threading, time
     def _worker():
         time.sleep(1.2)
-        all_cmds = list(cmds or []) + [f'SDCARD_PRINT_FILE FILENAME="{fn_path}"']
+        use_cfs = " USECFS=1" if cmds else ""
+        all_cmds = list(cmds or []) + [f'SDCARD_PRINT_FILE FILENAME="{fn_path}"{use_cfs}']
         _cfs_apply_cmds_to_klipper(all_cmds)
     threading.Thread(target=_worker, daemon=True).start()
 
@@ -201,7 +202,8 @@ def _cfs_wait_meta_and_start(fn_path, cmds, slot_updates=None):
                 pass
             time.sleep(0.5)
         time.sleep(0.4)
-        all_cmds = list(cmds or []) + [f'SDCARD_PRINT_FILE FILENAME="{fn_path}"']
+        use_cfs = " USECFS=1" if cmds else ""
+        all_cmds = list(cmds or []) + [f'SDCARD_PRINT_FILE FILENAME="{fn_path}"{use_cfs}']
         _cfs_apply_cmds_to_klipper(all_cmds)
     threading.Thread(target=_worker, daemon=True).start()
 
