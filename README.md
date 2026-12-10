@@ -15,7 +15,7 @@ Additional support for **K1 2025 CFS-C** by [@hmsGhostship](https://github.com) 
    * **Local Python Method:** [Codebrained K1C 2025 Root Exploit Gist](https://github.com)
 2. **Install Entware** and reboot the printer:
    ```bash
-   wget -O- https://githubusercontent.com | sh
+   wget -O- https://raw.githubusercontent.com/hmsGhostship/Creality-Helper-Script-2025/tree/main/entware/install_entware.sh | sh
    ```
 3. **Clone the repository and launch the menu:**
    ```bash
