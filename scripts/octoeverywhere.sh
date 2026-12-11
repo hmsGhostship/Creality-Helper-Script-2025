@@ -28,7 +28,7 @@ function install_octoeverywhere_remote(){
   echo -e "${white}"
   srv_port=$(echo "${srv_port:-8089}" | tr -d ' \r\t')
   local default_tok
-  default_tok=$(head -c 12 /dev/urandom 2>/dev/null | od -An -tx1 | tr -d ' \n' | cut -c1-16)
+  default_tok=$(head -c 12 /dev/urandom 2>/dev/null | hexdump -n 8 -e '8/1 "%02x"' | tr -d ' \n' | cut -c1-16)
   [ -z "$default_tok" ] && default_tok="oe_k1c_secret"
   read -p " ${white}Enter API Token [${yellow}${default_tok}${white}]: ${yellow}" srv_tok
   echo -e "${white}"
