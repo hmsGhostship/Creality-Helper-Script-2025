@@ -38,9 +38,9 @@ Detailed configuration guides, G-code templates, and feature manuals have been o
 * **[⚙️ OrcaSlicer Configuration & Multi-Color Guide](docs/ORCASLICER.md)**
   * Machine Start/Change G-Code (CFS-C & Native Klipper), flushing volumes, timelapse layer macro, and `:4409` / `:4408` connection setup for `Map & Print`.
 * **[🗄️ CFS-C Material Database Editor & Spoolman Sync](docs/CFS_MATERIAL_EDITOR.md)**
-  * Custom `90001+` filament profiles, OrcaSlicer JSON import, **Spoolman Online Check**, **`Select & Push` / `AutoPush` / `AutoSync`**, delete confirmation dialog, and automatic 21-language UI translation.
+  * Material-specific custom ID ranges (`04301+` PLA / `05301+` PETG / `07301+` ABS), two-way OrcaSlicer drag-and-drop & `.zip` sync, granular CFS-C material permissions (`CF/GF`, `Glow`, `TPU 85A`), **Spoolman Online Check**, **`Select & Push` / `AutoPush` / `AutoSync`**, and automatic 21-language UI translation.
 * **[🖥️ CFS-C Web Panel, Calibration Toolbox & Hardware Mods](docs/CFS_PANEL_AND_HARDWARE.md)**
-  * Mainsail/Fluidd CFS-C panel, `Map & Print` upload gate, Pre-Print Filament Guard, **Speed Fix**, **Purge Volume Fix**, **Adaptive Bed Mesh**, and **FLY-LLL Plus Safety (`^PD7`)**.
+  * Mainsail/Fluidd CFS-C panel, `Map & Print` upload gate, **Speed Fix**, **Purge Volume Fix**, **Adaptive Bed Mesh** (with `S98save_config_guard`), `USECFS=1` `FR0121` guard, and **FLY-LLL Plus Safety (`^PD7`)**.
 * **[💾 Backup/Restore, Camera Architecture, Non-CFS Macros & Retire Nexusp](docs/BACKUP_AND_NEXUSP.md)**
   * OTA-safe backups, factory baseline revert, low-RAM dual camera (`mjpg-streamer` / `Go2rtc`), `K1_2025` macro packages (Fans, Input Shaper, `M600`), and `@C0DEbrained`'s **Retire Nexusp Backend**.
 
