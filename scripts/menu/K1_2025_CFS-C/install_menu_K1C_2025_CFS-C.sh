@@ -56,6 +56,11 @@ function install_menu_ui_k1_2025_cfs_c() {
   else
     menu_option '23' 'Install' 'OctoEverywhere'
   fi
+  if [ -f "${HS_CONFIG_FOLDER}/oe_remote.conf" ]; then
+    unavailable_menu_option '23a' 'Show' 'OctoEverywhere Link Code' 'DISABLED: Not needed in Remote mode'
+    unavailable_menu_option '23b' 'Reset' 'OctoEverywhere Account Link' 'DISABLED: Not needed in Remote mode'
+    unavailable_menu_option '23c' 'Install' 'OctoEverywhere RAM-Guard' 'DISABLED: Not needed in Remote mode'
+  else
   if [ ! -f "${INITD_FOLDER}/S99octoeverywhere" ]; then
     unavailable_menu_option '23a' 'Show' 'OctoEverywhere Link Code' 'DISABLED: Module must be installed first'
   elif grep -q "plugin-account-link-status:<true>" "${PRINTER_DATA_FOLDER}/logs/octoeverywhere.log" 2>/dev/null || grep -Eq "^(private_key|account_id|user_id)[[:space:]]*=[[:space:]]*[^[:space:]]+" "${PRINTER_DATA_FOLDER}/config/octoeverywhere.conf" "${PRINTER_DATA_FOLDER}/config/octoeverywhere.config" "${PRINTER_DATA_FOLDER}/octoeverywhere-store/octoeverywhere.secrets" 2>/dev/null; then
@@ -74,6 +79,7 @@ function install_menu_ui_k1_2025_cfs_c() {
     unavailable_menu_option '23c' 'Install' 'OctoEverywhere RAM-Guard' 'DISABLED: RAM-Guard is already installed'
   else
     menu_option '23c' 'Install' 'OctoEverywhere RAM-Guard [Low-RAM Protection]'
+  fi
   fi
   menu_option '24' 'Install' 'Moonraker Obico'
   if [ -d "$MOONRAKER_OBICO_FOLDER" ] && [ -f "$KLIPPER_CONFIG_FOLDER/moonraker-obico.cfg" ]; then
@@ -322,7 +328,11 @@ function install_menu_k1_2025_cfs_c() {
         disabled_feature
         continue;;
       23)
-       if [ ! -d "$MOONRAKER_FOLDER" ]; then
+       if [ -d "$OCTOEVERYWHERE_FOLDER" ] || [ -f "${INITD_FOLDER}/S99octoeverywhere" ]; then
+         error_msg "OctoEverywhere (Local) is already installed! Please uninstall it first."
+       elif [ -f "${HS_CONFIG_FOLDER}/oe_remote.conf" ]; then
+         error_msg "OctoEverywhere (Remote) is already installed! Please uninstall it first."
+       elif [ ! -d "$MOONRAKER_FOLDER" ]; then
          error_msg "Moonraker and Nginx are needed, please install them first!"
        elif [ ! -d "$FLUIDD_FOLDER" ] && [ ! -d "$MAINSAIL_FOLDER" ]; then
          error_msg "Fluidd or Mainsail is needed, please install one of them first!"
