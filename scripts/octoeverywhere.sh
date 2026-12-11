@@ -60,7 +60,13 @@ function install_octoeverywhere_remote(){
     esac
   done
 
-  mkdir -p "${HS_CONFIG_FOLDER}"
+  mkdir -p "${HS_CONFIG_FOLDER}" "/usr/data/oe-ram-guard"
+  cp -f "${HS_FILES_FOLDER}/octoeverywhere-remote-agent/oe_remote_control.sh" "/usr/data/oe-ram-guard/oe_remote_control.sh"
+  chmod +x "/usr/data/oe-ram-guard/oe_remote_control.sh"
+  cp -f "${HS_FILES_FOLDER}/octoeverywhere-remote-agent/oe_remote_control.cfg" "${HS_CONFIG_FOLDER}/oe_remote_control.cfg"
+  if [ -f "$PRINTER_CFG" ] && ! grep -q "Helper-Script/oe_remote_control.cfg" "$PRINTER_CFG" 2>/dev/null; then
+    sed -i '1i [include Helper-Script/oe_remote_control.cfg]' "$PRINTER_CFG"
+  fi
   cat << EOF > "${HS_CONFIG_FOLDER}/oe_remote.conf"
 OE_REMOTE_IP="${srv_ip}"
 OE_REMOTE_PORT="${srv_port}"
@@ -100,6 +106,7 @@ open(mcfg, "w").write(txt.rstrip() + block)
 PYM
   fi
 
+  curl -s -X POST "http://localhost:7126/printer/firmware_restart" >/dev/null 2>&1 || true
   echo -e "Info: Restarting Moonraker service..."
   if command -v stop_moonraker >/dev/null 2>&1 && command -v start_moonraker >/dev/null 2>&1; then
     stop_moonraker && sleep 1 && start_moonraker
@@ -388,7 +395,9 @@ function remove_octoeverywhere(){
         rm -f "${PRINTER_DATA_FOLDER}/config/octoeverywhere.conf"
         rm -f "${PRINTER_DATA_FOLDER}/config/octoeverywhere-system.cfg"
         rm -f "${PRINTER_DATA_FOLDER}/logs/octoeverywhere.log"
-        rm -f "${HS_CONFIG_FOLDER}/oe_remote.conf"
+        rm -f "${HS_CONFIG_FOLDER}/oe_remote.conf" "${HS_CONFIG_FOLDER}/oe_remote_control.cfg" "/usr/data/oe-ram-guard/oe_remote_control.sh"
+        [ -f "$PRINTER_CFG" ] && sed -i '/oe_remote_control\.cfg/d' "$PRINTER_CFG" 2>/dev/null || true
+        curl -s -X POST "http://localhost:7126/printer/firmware_restart" >/dev/null 2>&1 || true
         if [ -f "$MOONRAKER_CFG" ]; then
           python3 -c 'import re,os; p=os.environ.get("MOONRAKER_CFG","/usr/data/printer_data/config/moonraker.conf"); t=open(p).read(); open(p,"w").write(re.sub(r"\n?\[power OctoEverywhere\][\s\S]*?(?=\n\[|\Z)","",t))' 2>/dev/null || true
         fi
