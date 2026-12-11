@@ -18,7 +18,7 @@ function install_octoeverywhere_remote(){
   local srv_ip srv_port srv_tok
   echo
   while true; do
-    read -p " ${white}Enter External Server IP / Hostname (required, e.g. 192.168.1.50): ${yellow}" srv_ip
+    read -p " ${white}Enter External Server IP / Hostname (e.g. 192.168.1.50, or Enter to cancel): ${yellow}" srv_ip
     echo -e "${white}"
     srv_ip=$(echo "$srv_ip" | tr -d ' \r\t')
     if [ -n "$srv_ip" ]; then
@@ -42,7 +42,7 @@ function install_octoeverywhere_remote(){
   echo -e "${white}"
   srv_port=$(echo "${srv_port:-8089}" | tr -d ' \r\t')
   while true; do
-    read -p " ${white}Enter API Token (required for server security): ${yellow}" srv_tok
+    read -p " ${white}Enter API Token (or press Enter to auto-generate / cancel): ${yellow}" srv_tok
     echo -e "${white}"
     srv_tok=$(echo "$srv_tok" | tr -d ' \r\t')
     [ -n "$srv_tok" ] && break
