@@ -41,12 +41,24 @@ function install_octoeverywhere_remote(){
   read -p " ${white}Enter Remote Agent Port [${yellow}8089${white}]: ${yellow}" srv_port
   echo -e "${white}"
   srv_port=$(echo "${srv_port:-8089}" | tr -d ' \r\t')
-  local default_tok
-  default_tok=$(head -c 12 /dev/urandom 2>/dev/null | hexdump -n 8 -e '8/1 "%02x"' | tr -d ' \n' | cut -c1-16)
-  [ -z "$default_tok" ] && default_tok="oe_k1c_secret"
-  read -p " ${white}Enter API Token [${yellow}${default_tok}${white}]: ${yellow}" srv_tok
-  echo -e "${white}"
-  srv_tok=$(echo "${srv_tok:-$default_tok}" | tr -d ' \r\t')
+  while true; do
+    read -p " ${white}Enter API Token (required for server security): ${yellow}" srv_tok
+    echo -e "${white}"
+    srv_tok=$(echo "$srv_tok" | tr -d ' \r\t')
+    [ -n "$srv_tok" ] && break
+    echo -e " ${yellow}API Token cannot be empty!${white}"
+    echo -e "  ${yellow}1)${white} Enter API Token now"
+    echo -e "  ${yellow}2)${white} Generate a random secure token automatically"
+    echo -e "  ${yellow}b)${white} Cancel installation"
+    read -p " ${white}Select choice (${yellow}1${white}/${yellow}2${white}/${yellow}b${white}): ${yellow}" tok_choice
+    echo -e "${white}"
+    case "${tok_choice}" in
+      1) continue ;;
+      2) srv_tok=$(hexdump -n 8 -e '8/1 "%02x"' /dev/urandom 2>/dev/null); [ -z "$srv_tok" ] && srv_tok="oe_$(date +%s)"; echo -e " ${green}Generated API Token:${white} ${yellow}${srv_tok}${white}"; break ;;
+      B|b) error_msg "Installation canceled!"; return 0 ;;
+      *) error_msg "Please select 1, 2 or b!" ;;
+    esac
+  done
 
   mkdir -p "${HS_CONFIG_FOLDER}"
   cat << EOF > "${HS_CONFIG_FOLDER}/oe_remote.conf"
