@@ -113,6 +113,8 @@ PYM
   echo -e " ${cyan}│  Start the Webhook Agent on your Docker / LXC server with:   │${white}"
   echo -e " ${cyan}│  OE_TOKEN=${yellow}${srv_tok}${cyan} OE_AGENT_PORT=${yellow}${srv_port}${cyan} python3 oe_remote_agent.py │${white}"
   echo -e " ${cyan}└──────────────────────────────────────────────────────────────┘${white}"
+  echo
+  read -p " ${yellow}Copy your API Token above, then press Enter to return to the menu...${white}" _
 }
 
 function install_octoeverywhere(){
