@@ -76,6 +76,7 @@ function remove_oe_service_control(){
   if [ -f "$MOONRAKER_CFG" ]; then
     sed -i '/^\[power OctoEverywhere\]/,/^$/d' "$MOONRAKER_CFG" 2>/dev/null || true
   fi
+  curl -s -X POST "http://localhost:7126/printer/firmware_restart" >/dev/null 2>&1 || true
 }
 
 function install_oe_ram_guard_silent(){
