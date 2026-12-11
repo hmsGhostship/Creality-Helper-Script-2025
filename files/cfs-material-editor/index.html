@@ -48,13 +48,14 @@
     <div class="btns" style="align-items:center">
       <button class="pri" onclick="openNew()" title="Create a single custom filament profile manually">+ New Filament</button>
       <button class="ok" onclick="openPackModal()" title="Choose and install pre-tuned CFS-C filament presets">Add Selection to DB</button>
-      <select id="actionMenu" onchange="runAction(this.value);this.value=''" style="background:#16a34a;color:#fff;border:1px solid #15803d;border-radius:6px;padding:7px 11px;font-weight:600;cursor:pointer">
+      <select id="actionMenu" onchange="const _v=this.value;this.value='';runAction(_v);" style="background:#16a34a;color:#fff;border:1px solid #15803d;border-radius:6px;padding:7px 11px;font-weight:600;cursor:pointer">
         <option value="">Import / Export &#9662;</option>
-        <option value="orca">Import OrcaSlicer JSON(s)...</option>
-        <option value="bat">Download Windows Sender (.bat)</option>
-        <option value="backup">Download Database Backup (.json)</option>
+        <option value="orca">Import OrcaSlicer File(s) (.json)...</option>
+        <option value="orca_dir">Import Whole OrcaSlicer Folder...</option>
+        <option value="orca_exp">Export Profiles to OrcaSlicer (.zip)...</option>
+        <option value="backup">Download Full Database Backup (.json)</option>
       </select>
-      <input id="orcaFile" type="file" accept=".json" multiple style="display:none" onchange="importOrca(this.files)">
+      <input id="orcaFile" type="file" accept=".json" multiple style="display:none" onchange="openOrcaPreviewFromFiles(this.files);this.value=''"><input id="orcaDir" type="file" webkitdirectory directory multiple style="display:none" onchange="openOrcaPreviewFromFiles(this.files);this.value=''">
       <button id="btnSmMode" onclick="triggerHeaderSpoolmanSync()" disabled title="Spoolman sync mode (configure in Settings)" style="display:inline-flex;align-items:center;gap:6px;opacity:.55;cursor:not-allowed"><span id="smDot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#64748b"></span><span id="smModeTxt">Spoolman: Select & Push</span></button>
       <button id="smSlotsBtn" onclick="openSpoolmanSlots()" title="Assign Spoolman spools to CFS slots 1A-1D for automatic weight deduction">Slots ↔ Spools</button>
       <span id="smLivePill" style="display:none;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid #374151;background:#111827;color:#9ca3af"></span>
@@ -241,6 +242,8 @@ setInterval(checkSpoolmanOnline,15000);
 }
 function runAction(v){
   if(v==='orca')document.getElementById('orcaFile').click();
+  else if(v==='orca_dir')document.getElementById('orcaDir').click();
+  else if(v==='orca_exp')openOrcaExportModal();
   else if(v==='bat')window.location.href='api/download_bat';
   else if(v==='backup')window.location.href='api/export';
 }
@@ -294,10 +297,10 @@ async function pushSelectedSpoolman(){
   if(!r.ok)return alert(r.error);
   closeSmModal();msg(`Spoolman: ${r.added} added, ${r.updated||0} updated`);
 }
-function openSettings(){document.getElementById('s_allow_cf').checked=!!SETTINGS.allow_cf;if(document.getElementById('s_allow_glow'))document.getElementById('s_allow_glow').checked=!!SETTINGS.allow_glow;if(document.getElementById('s_allow_soft'))document.getElementById('s_allow_soft').checked=!!SETTINGS.allow_soft;document.getElementById('s_edit_stock').checked=!!SETTINGS.allow_edit_stock;document.getElementById('s_auto_restart').checked=(SETTINGS.auto_restart_cfs!==false);$('s_sm_host').value=SETTINGS.spoolman_host||'';$('s_sm_port').value=SETTINGS.spoolman_port||7912;$('s_sm_mode').value=(SETTINGS.spoolman_mode&&SETTINGS.spoolman_mode!=='off')?SETTINGS.spoolman_mode:'manual';$('smStatus').textContent='';$('setModal').classList.add('open')}
+function openSettings(){document.getElementById('s_allow_cf').checked=!!SETTINGS.allow_cf;if(document.getElementById('s_allow_glow'))document.getElementById('s_allow_glow').checked=!!SETTINGS.allow_glow;if(document.getElementById('s_allow_soft'))document.getElementById('s_allow_soft').checked=!!SETTINGS.allow_soft;if(document.getElementById('s_orca_path'))document.getElementById('s_orca_path').value=SETTINGS.orca_path||'';document.getElementById('s_edit_stock').checked=!!SETTINGS.allow_edit_stock;document.getElementById('s_auto_restart').checked=(SETTINGS.auto_restart_cfs!==false);$('s_sm_host').value=SETTINGS.spoolman_host||'';$('s_sm_port').value=SETTINGS.spoolman_port||7912;$('s_sm_mode').value=(SETTINGS.spoolman_mode&&SETTINGS.spoolman_mode!=='off')?SETTINGS.spoolman_mode:'manual';$('smStatus').textContent='';$('setModal').classList.add('open')}
 function closeSettings(){document.getElementById('setModal').classList.remove('open')}
 async function saveSettings(){
-  const r=await (await fetch('api/settings',{method:'POST',body:JSON.stringify({settings:{allow_cf:document.getElementById('s_allow_cf').checked,allow_glow:!!(document.getElementById('s_allow_glow')&&document.getElementById('s_allow_glow').checked),allow_soft:!!(document.getElementById('s_allow_soft')&&document.getElementById('s_allow_soft').checked),allow_edit_stock:document.getElementById('s_edit_stock').checked,auto_restart_cfs:document.getElementById('s_auto_restart').checked,spoolman_host:$('s_sm_host').value.trim(),spoolman_port:Number($('s_sm_port').value)||7912,spoolman_mode:$('s_sm_mode').value||'manual'}})})).json();
+  const r=await (await fetch('api/settings',{method:'POST',body:JSON.stringify({settings:{allow_cf:document.getElementById('s_allow_cf').checked,allow_glow:!!(document.getElementById('s_allow_glow')&&document.getElementById('s_allow_glow').checked),allow_soft:!!(document.getElementById('s_allow_soft')&&document.getElementById('s_allow_soft').checked),orca_path:(document.getElementById('s_orca_path')?document.getElementById('s_orca_path').value.trim():''),allow_edit_stock:document.getElementById('s_edit_stock').checked,auto_restart_cfs:document.getElementById('s_auto_restart').checked,spoolman_host:$('s_sm_host').value.trim(),spoolman_port:Number($('s_sm_port').value)||7912,spoolman_mode:$('s_sm_mode').value||'manual'}})})).json();
   if(!r.ok)return alert(r.error);
   const prevMode=(SETTINGS.spoolman_mode&&SETTINGS.spoolman_mode!=='off')?SETTINGS.spoolman_mode:'manual';SETTINGS=r.settings;closeSettings();const on=await checkSpoolmanOnline();render();if(on&&SETTINGS.spoolman_mode!=='manual'&&prevMode==='manual'){await triggerHeaderSpoolmanSync();}else{msg('Settings saved');}
 }
@@ -527,5 +530,7 @@ async function refreshSpoolmanPill(){
 setTimeout(refreshSpoolmanPill, 600);
 setInterval(refreshSpoolmanPill, 15000);
 </script>
+<div id="dropOverlay" style="position:fixed;inset:0;background:rgba(15,23,42,.88);border:3px dashed #22c55e;z-index:9999;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;pointer-events:none"><div style="font-size:24px;font-weight:700;color:#4ade80">Drop OrcaSlicer JSON(s) or Folder here</div><div style="font-size:13px;color:#cbd5e1">Automatically detects filament profiles &amp; checks your CFS-C material permissions</div></div><div id="orcaImpModal" class="modal" style="z-index:900"><div class="box" style="max-width:740px;max-height:86vh;display:flex;flex-direction:column"><h3 style="margin:0 0 4px">Import from OrcaSlicer</h3><div id="orcaImpHint" style="font-size:12px;color:#9ca3af;margin-bottom:10px"></div><div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" onclick="toggleOrcaImpAll(true)">Select All Allowed</button><button type="button" onclick="toggleOrcaImpAll(false)">Select None</button></div><div id="orcaImpList" style="overflow-y:auto;border:1px solid #374151;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;max-height:50vh"></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" onclick="document.getElementById('orcaImpModal').classList.remove('open')">Cancel</button><button type="button" class="ok" onclick="confirmOrcaImport()">Import Selected</button></div></div></div><div id="orcaExpModal" class="modal" style="z-index:900"><div class="box" style="max-width:740px;max-height:86vh;display:flex;flex-direction:column"><h3 style="margin:0 0 4px">Export to OrcaSlicer (.zip)</h3><div style="font-size:12px;color:#9ca3af;margin-bottom:10px">Downloads OrcaSlicer filament JSONs (including filament_id). In OrcaSlicer: <b>File &rarr; Import &rarr; Import Configs...</b></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap"><div style="display:flex;gap:8px"><button type="button" onclick="toggleOrcaExpAll(true)">Select All</button><button type="button" onclick="toggleOrcaExpAll(false)">Select None</button></div><label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;cursor:pointer"><input id="orcaExpStock" type="checkbox" onchange="renderOrcaExportList()"> Include stock profiles</label></div><div id="orcaExpList" style="overflow-y:auto;border:1px solid #374151;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;max-height:50vh"></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" onclick="document.getElementById('orcaExpModal').classList.remove('open')">Cancel</button><button type="button" class="ok" onclick="confirmOrcaExport()">Download OrcaSlicer (.zip)</button></div></div></div>
+<script src="orca_sync.js?v=5"></script>
 </body>
 </html>

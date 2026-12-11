@@ -953,10 +953,66 @@ class Handler(BaseHTTPRequestHandler):
                         plist.append({"id": pid, "brand": brand, "name": name, "type": mtype, "nozzle": noz, "bed": bed, "max_vol": mvol, "state": "modified"})
             self._send_json(200, {"ok": True, "presets": plist})
             return
+        if p == "/orca_sync.js":
+            with open(os.path.join(WEB_ROOT, "orca_sync.js"), "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if p == "/api/export_orca":
+            import io, re, zipfile
+            from urllib.parse import parse_qs
+            q = parse_qs(urlparse(self.path).query)
+            sel = set((q.get("ids", [""])[0]).split(",")) if q.get("ids", [""])[0] else None
+            data = load_db()
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for it in data.get("result", {}).get("list", []):
+                    b, kv = it.get("base", {}), it.get("kvParam", {})
+                    pid = str(b.get("id", ""))
+                    if sel is not None and pid not in sel:
+                        continue
+                    if sel is None and not _is_custom_id(pid):
+                        continue
+                    brand = str(b.get("brand") or kv.get("filament_vendor") or "Generic").strip()
+                    name = str(b.get("name") or "PLA").strip()
+                    mtype = str(b.get("type") or kv.get("filament_type") or "PLA").strip()
+                    base_t = mtype.split("-")[0].split(" ")[0] if mtype else "PLA"
+                    if base_t not in ("PLA", "PETG", "ABS", "ASA", "TPU", "PA", "PC", "PVA", "BVOH", "HIPS", "PP", "PET"):
+                        base_t = "PLA"
+                    noz = str(kv.get("nozzle_temperature") or "220")
+                    ini = str(kv.get("nozzle_temperature_initial_layer") or noz)
+                    bed = str(kv.get("textured_plate_temp") or kv.get("hot_plate_temp") or "60")
+                    mvol = str(kv.get("filament_max_volumetric_speed") or "15")
+                    dens = str(b.get("density") or "1.24")
+                    disp = name if name.lower().startswith(brand.lower() + " ") else f"{brand} {name}".strip()
+                    orca_json = {
+                        "type": "filament", "name": disp, "from": "User", "instantiation": "true",
+                        "inherits": f"Generic {base_t} @System", "filament_id": pid,
+                        "filament_type": [mtype], "filament_vendor": [brand],
+                        "nozzle_temperature": [noz], "nozzle_temperature_initial_layer": [ini],
+                        "textured_plate_temp": [bed], "textured_plate_temp_initial_layer": [bed],
+                        "hot_plate_temp": [bed], "hot_plate_temp_initial_layer": [bed],
+                        "filament_max_volumetric_speed": [mvol], "filament_density": [dens],
+                        "version": "2.2.0.0"
+                    }
+                    safe_fn = re.sub(r'[\\/:*?"<>|]+', "_", f"{disp} ({pid}).json")
+                    zf.writestr(safe_fn, json.dumps(orca_json, indent=2, ensure_ascii=False))
+            zbytes = buf.getvalue()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", 'attachment; filename="OrcaSlicer_K1C_Filaments.zip"')
+            self.send_header("Content-Length", str(len(zbytes)))
+            self.end_headers()
+            self.wfile.write(zbytes)
+            return
         if p == "/api/download_bat":
             host = (self.headers.get("Host") or "").partition(":").__getitem__(0).strip() or "127.0.0.1"
             with open(os.path.join(WEB_ROOT, "Send_Filament_to_K1C.bat"), "r", encoding="utf-8") as f:
-                bat = f.read().replace("__IP__", host).replace("__ALLOW_CF__", "1" if load_settings().get("allow_cf") else "0").replace("\n", "\r\n").encode("utf-8")
+                bat = f.read().replace("__IP__", host).replace("__ALLOW_CF__", "1" if load_settings().get("allow_cf") else "0").replace("__ALLOW_GLOW__", "1" if load_settings().get("allow_glow") else "0").replace("__ALLOW_SOFT__", "1" if load_settings().get("allow_soft") else "0").replace("__ORCA_PATH__", str(load_settings().get("orca_path") or "").replace("\"", "")).replace("\n", "\r\n").encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Disposition", 'attachment; filename="Send_Filament_to_K1C.bat"')
@@ -1108,6 +1164,8 @@ class Handler(BaseHTTPRequestHandler):
                 files = body.get("files", [])
                 cfg_s = load_settings()
                 allow_cf = bool(body.get("allow_cf", False)) and bool(cfg_s.get("allow_cf", False))
+                allow_glow = bool(body.get("allow_glow", False)) and bool(cfg_s.get("allow_glow", False))
+                allow_soft = bool(body.get("allow_soft", False)) and bool(cfg_s.get("allow_soft", False))
                 added, updated, skipped_cf = 0, 0, []
                 def val(d, k, default):
                     v = d.get(k, default)
