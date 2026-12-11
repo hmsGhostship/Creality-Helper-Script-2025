@@ -251,6 +251,7 @@ function remove_octoeverywhere(){
        "${INITD_FOLDER}/S99octoeverywhere" stop >/dev/null 2>&1 || true
        rm -f "${INITD_FOLDER}/S99octoeverywhere"
       fi
+        [ -f "${HS_SCRIPTS_FOLDER:-/usr/data/helper-script/scripts}/oe_ram_guard.sh" ] && . "${HS_SCRIPTS_FOLDER:-/usr/data/helper-script/scripts}/oe_ram_guard.sh"
         command -v remove_oe_ram_guard_silent >/dev/null 2>&1 && remove_oe_ram_guard_silent || true
         command -v remove_oe_service_control >/dev/null 2>&1 && remove_oe_service_control || true
         rm -rf "$OCTOEVERYWHERE_FOLDER"
