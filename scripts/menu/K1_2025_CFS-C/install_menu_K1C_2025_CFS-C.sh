@@ -328,7 +328,6 @@ function install_menu_k1_2025_cfs_c() {
          error_msg "Fluidd or Mainsail is needed, please install one of them first!"
        else
          run "install_octoeverywhere" "install_menu_ui_k1_2025_cfs_c"
-         echo -e "\n${yellow} Press Enter to return to the menu...${white}" && read -r _
        fi;;
      23a|23A)
         clear
@@ -397,7 +396,6 @@ function install_menu_k1_2025_cfs_c() {
           error_msg "Entware is needed, please install it first!"
         else
           run "install_mobileraker_companion" "install_menu_ui_k1_2025_cfs_c"
-          echo -e "\n${yellow} Press Enter to return to the menu...${white}" && read -r _
         fi;;
       27)
         if [ -d "$OCTOAPP_COMPANION_FOLDER" ]; then
