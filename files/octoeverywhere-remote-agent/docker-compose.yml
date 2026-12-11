@@ -1,0 +1,14 @@
+services:
+  oe-remote-agent:
+    image: docker:cli
+    container_name: oe-remote-agent
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - OE_AGENT_PORT=8089
+      - OE_TOKEN=CHANGE_ME_TOKEN
+      - OE_BACKEND=auto
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./oe_remote_agent.py:/app/oe_remote_agent.py:ro
+    entrypoint: ["sh", "-c", "apk add --no-cache python3 >/dev/null 2>&1 || true; python3 /app/oe_remote_agent.py"]

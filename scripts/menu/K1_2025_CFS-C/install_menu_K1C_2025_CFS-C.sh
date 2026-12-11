@@ -51,7 +51,11 @@ function install_menu_ui_k1_2025_cfs_c() {
 # menu_option '22' 'Install' 'placeholder entry'
   hr
   subtitle '•REMOTE ACCESS:'
+  if [ -f "${HS_CONFIG_FOLDER}/oe_remote.conf" ]; then
+    menu_option '23' 'Install' 'OctoEverywhere [Remote Active]'
+  else
     menu_option '23' 'Install' 'OctoEverywhere'
+  fi
   if [ ! -f "${INITD_FOLDER}/S99octoeverywhere" ]; then
     unavailable_menu_option '23a' 'Show' 'OctoEverywhere Link Code' 'DISABLED: Module must be installed first'
   elif grep -q "plugin-account-link-status:<true>" "${PRINTER_DATA_FOLDER}/logs/octoeverywhere.log" 2>/dev/null || grep -Eq "^(private_key|account_id|user_id)[[:space:]]*=[[:space:]]*[^[:space:]]+" "${PRINTER_DATA_FOLDER}/config/octoeverywhere.conf" "${PRINTER_DATA_FOLDER}/config/octoeverywhere.config" "${PRINTER_DATA_FOLDER}/octoeverywhere-store/octoeverywhere.secrets" 2>/dev/null; then
@@ -322,8 +326,6 @@ function install_menu_k1_2025_cfs_c() {
          error_msg "Moonraker and Nginx are needed, please install them first!"
        elif [ ! -d "$FLUIDD_FOLDER" ] && [ ! -d "$MAINSAIL_FOLDER" ]; then
          error_msg "Fluidd or Mainsail is needed, please install one of them first!"
-       elif [ ! -f "$ENTWARE_FILE" ]; then
-         error_msg "Entware is needed, please install it first!"
        else
          run "install_octoeverywhere" "install_menu_ui_k1_2025_cfs_c"
          echo -e "\n${yellow} Press Enter to return to the menu...${white}" && read -r _

@@ -259,6 +259,10 @@ function info_menu_ui_k1_2025_cfs_c() {
   hr
   subtitle '•REMOTE ACCESS:'
   local oe_info_label="OctoEverywhere"
+  if [ -f "${HS_CONFIG_FOLDER}/oe_remote.conf" ]; then
+    local _oe_ip=$(awk -F'"' '/^OE_REMOTE_IP=/{print $2}' "${HS_CONFIG_FOLDER}/oe_remote.conf" 2>/dev/null)
+    oe_info_label="OctoEverywhere (Remote: ${_oe_ip})"
+  fi
   if [ -f "${PRINTER_DATA_FOLDER}/config/octoeverywhere.conf" ]; then
     local oe_lvl
     oe_lvl="$(grep -E "^log_level[[:space:]]*=" "${PRINTER_DATA_FOLDER}/config/octoeverywhere.conf" 2>/dev/null | head -n 1 | awk -F"=" '{print $2}' | tr -d ' \r\t')"

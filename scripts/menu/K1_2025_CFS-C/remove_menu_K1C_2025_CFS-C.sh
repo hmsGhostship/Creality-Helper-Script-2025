@@ -282,7 +282,7 @@ function remove_menu_k1_2025_cfs_c() {
         disabled_feature
         continue;;
       23)
-        if [ ! -d "$OCTOEVERYWHERE_FOLDER" ]; then
+        if [ ! -d "$OCTOEVERYWHERE_FOLDER" ] && [ ! -f "${HS_CONFIG_FOLDER}/oe_remote.conf" ]; then
           error_msg "OctoEverywhere is not installed!"
         else
           run "remove_octoeverywhere" "remove_menu_ui_k1_2025_cfs_c"

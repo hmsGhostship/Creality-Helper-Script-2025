@@ -14,8 +14,108 @@ function octoeverywhere_message(){
   bottom_line
 }
 
+function install_octoeverywhere_remote(){
+  local srv_ip srv_port srv_tok
+  echo
+  read -p " ${white}Enter External Server IP / Hostname (e.g. 192.168.178.191): ${yellow}" srv_ip
+  echo -e "${white}"
+  srv_ip=$(echo "$srv_ip" | tr -d ' \r\t')
+  if [ -z "$srv_ip" ]; then
+    error_msg "Server IP / Hostname cannot be empty!"
+    return 1
+  fi
+  read -p " ${white}Enter Remote Agent Port [${yellow}8089${white}]: ${yellow}" srv_port
+  echo -e "${white}"
+  srv_port=$(echo "${srv_port:-8089}" | tr -d ' \r\t')
+  local default_tok
+  default_tok=$(head -c 12 /dev/urandom 2>/dev/null | od -An -tx1 | tr -d ' \n' | cut -c1-16)
+  [ -z "$default_tok" ] && default_tok="oe_k1c_secret"
+  read -p " ${white}Enter API Token [${yellow}${default_tok}${white}]: ${yellow}" srv_tok
+  echo -e "${white}"
+  srv_tok=$(echo "${srv_tok:-$default_tok}" | tr -d ' \r\t')
+
+  mkdir -p "${HS_CONFIG_FOLDER}"
+  cat << EOF > "${HS_CONFIG_FOLDER}/oe_remote.conf"
+OE_REMOTE_IP="${srv_ip}"
+OE_REMOTE_PORT="${srv_port}"
+OE_REMOTE_TOKEN="${srv_tok}"
+EOF
+
+  if [ -f "$MOONRAKER_CFG" ]; then
+    python3 - << 'PYM'
+import re, os
+mcfg = os.environ.get("MOONRAKER_CFG", "/usr/data/printer_data/config/moonraker.conf")
+rcfg = "/usr/data/printer_data/config/Helper-Script/oe_remote.conf"
+vals = {}
+for ln in open(rcfg):
+    if "=" in ln:
+        k, v = ln.strip().split("=", 1)
+        vals[k] = v.strip('"')
+ip, port, tok = vals["OE_REMOTE_IP"], vals["OE_REMOTE_PORT"], vals["OE_REMOTE_TOKEN"]
+txt = open(mcfg).read()
+txt = re.sub(r'\n?\[power OctoEverywhere\][\s\S]*?(?=\n\[|\Z)', '', txt)
+block = f"""
+
+[power OctoEverywhere]
+type: http
+on_url: http://{ip}:{port}/on?token={tok}
+off_url: http://{ip}:{port}/off?token={tok}
+status_url: http://{ip}:{port}/status?token={tok}
+response_template:
+  {{% if http_request.last_response().status_code == 200 %}}
+    {{% set resp = http_request.last_response().json() %}}
+    {{resp["state"]}}
+  {{% else %}}
+    off
+  {{% endif %}}
+locked_while_printing: False
+"""
+open(mcfg, "w").write(txt.rstrip() + block)
+PYM
+  fi
+
+  echo -e "Info: Restarting Moonraker service..."
+  if command -v stop_moonraker >/dev/null 2>&1 && command -v start_moonraker >/dev/null 2>&1; then
+    stop_moonraker && sleep 1 && start_moonraker
+  elif [ -f "$INITD_FOLDER/S56moonraker_service" ]; then
+    "$INITD_FOLDER/S56moonraker_service" restart >/dev/null 2>&1 || true
+  fi
+
+  echo
+  ok_msg "Remote OctoEverywhere Power Switch configured (${srv_ip}:${srv_port})!"
+  echo -e " ${cyan}┌──────────────────────────────────────────────────────────────┐${white}"
+  echo -e " ${cyan}│  Start the Webhook Agent on your Docker / LXC server with:   │${white}"
+  echo -e " ${cyan}│  OE_TOKEN=${yellow}${srv_tok}${cyan} OE_AGENT_PORT=${yellow}${srv_port}${cyan} python3 oe_remote_agent.py │${white}"
+  echo -e " ${cyan}└──────────────────────────────────────────────────────────────┘${white}"
+}
+
 function install_octoeverywhere(){
   octoeverywhere_message
+  local mode_choice
+  while true; do
+    echo -e "  ${yellow}1)${white} Local  (Install on K1C - requires Entware & reboots printer)"
+    echo -e "  ${yellow}2)${white} Remote (External Server / Docker / Proxmox LXC - 0 MB printer RAM)"
+    echo -e "  ${yellow}b)${white} Cancel"
+    echo
+    read -p " ${white}Select installation mode (${yellow}1${white}/${yellow}2${white}/${yellow}b${white}): ${yellow}" mode_choice
+    echo -e "${white}"
+    case "${mode_choice}" in
+      1)
+        if [ ! -f "$ENTWARE_FILE" ]; then
+          error_msg "Entware is needed for local installation, please install it first!"
+          return 1
+        fi
+        break ;;
+      2)
+        install_octoeverywhere_remote
+        return $? ;;
+      B|b)
+        error_msg "Installation canceled!"
+        return 0 ;;
+      *)
+        error_msg "Please select 1, 2 or b!" ;;
+    esac
+  done
   local yn
   while true; do
     echo -e "${yellow} ┌────────────────────────────────────────────────────────┐"
@@ -260,6 +360,10 @@ function remove_octoeverywhere(){
         rm -f "${PRINTER_DATA_FOLDER}/config/octoeverywhere.conf"
         rm -f "${PRINTER_DATA_FOLDER}/config/octoeverywhere-system.cfg"
         rm -f "${PRINTER_DATA_FOLDER}/logs/octoeverywhere.log"
+        rm -f "${HS_CONFIG_FOLDER}/oe_remote.conf"
+        if [ -f "$MOONRAKER_CFG" ]; then
+          python3 -c 'import re,os; p=os.environ.get("MOONRAKER_CFG","/usr/data/printer_data/config/moonraker.conf"); t=open(p).read(); open(p,"w").write(re.sub(r"\n?\[power OctoEverywhere\][\s\S]*?(?=\n\[|\Z)","",t))' 2>/dev/null || true
+        fi
 
         if [ -f "$MOONRAKER_CFG" ]; then
           sed -i '/octoeverywhere/d' "$MOONRAKER_CFG" || true
