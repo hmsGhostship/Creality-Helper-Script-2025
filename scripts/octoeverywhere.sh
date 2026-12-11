@@ -17,13 +17,27 @@ function octoeverywhere_message(){
 function install_octoeverywhere_remote(){
   local srv_ip srv_port srv_tok
   echo
-  read -p " ${white}Enter External Server IP / Hostname (e.g. 192.168.178.191): ${yellow}" srv_ip
-  echo -e "${white}"
-  srv_ip=$(echo "$srv_ip" | tr -d ' \r\t')
-  if [ -z "$srv_ip" ]; then
-    error_msg "Server IP / Hostname cannot be empty!"
-    return 1
-  fi
+  while true; do
+    read -p " ${white}Enter External Server IP / Hostname (required, e.g. 192.168.1.50): ${yellow}" srv_ip
+    echo -e "${white}"
+    srv_ip=$(echo "$srv_ip" | tr -d ' \r\t')
+    if [ -n "$srv_ip" ]; then
+      break
+    fi
+    echo -e " ${yellow}Server IP / Hostname cannot be empty!${white}"
+    echo -e "  ${yellow}1)${white} Enter Server IP / Hostname now"
+    echo -e "  ${yellow}b)${white} Cancel installation"
+    read -p " ${white}Select choice (${yellow}1${white}/${yellow}b${white}): ${yellow}" ip_choice
+    echo -e "${white}"
+    case "${ip_choice}" in
+      1) continue ;;
+      B|b)
+        error_msg "Installation canceled!"
+        return 0 ;;
+      *)
+        error_msg "Please select 1 or b!" ;;
+    esac
+  done
   read -p " ${white}Enter Remote Agent Port [${yellow}8089${white}]: ${yellow}" srv_port
   echo -e "${white}"
   srv_port=$(echo "${srv_port:-8089}" | tr -d ' \r\t')
