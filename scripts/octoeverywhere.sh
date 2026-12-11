@@ -397,6 +397,7 @@ function remove_octoeverywhere(){
         rm -f "${PRINTER_DATA_FOLDER}/logs/octoeverywhere.log"
         rm -f "${HS_CONFIG_FOLDER}/oe_remote.conf" "${HS_CONFIG_FOLDER}/oe_remote_control.cfg" "/usr/data/oe-ram-guard/oe_remote_control.sh"
         [ -f "$PRINTER_CFG" ] && sed -i '/oe_remote_control\.cfg/d' "$PRINTER_CFG" 2>/dev/null || true
+        [ -f "${PRINTER_DATA_FOLDER}/config/variables.cfg" ] && sed -i '/^oe_enabled[[:space:]]*=/d' "${PRINTER_DATA_FOLDER}/config/variables.cfg" 2>/dev/null || true
         curl -s -X POST "http://localhost:7126/printer/firmware_restart" >/dev/null 2>&1 || true
         if [ -f "$MOONRAKER_CFG" ]; then
           python3 -c 'import re,os; p=os.environ.get("MOONRAKER_CFG","/usr/data/printer_data/config/moonraker.conf"); t=open(p).read(); open(p,"w").write(re.sub(r"\n?\[power OctoEverywhere\][\s\S]*?(?=\n\[|\Z)","",t))' 2>/dev/null || true
