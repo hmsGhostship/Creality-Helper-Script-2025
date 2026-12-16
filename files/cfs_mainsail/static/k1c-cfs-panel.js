@@ -741,6 +741,21 @@
     saveButton.textContent = window.__k1cI18n ? __k1cI18n.t("saving") : "Saving";
     try {
       const normalizedType = String(draft.type || "").trim().toUpperCase();
+      // Spool Holder: saved locally (manual entry), never sent to nexusp (paused in LLL mode).
+      if (slot.is_holder) {
+        try {
+          window.localStorage.setItem("k1c_cfs_holder_cache", JSON.stringify({
+            manual: true, spool_id: 0,
+            type: normalizedType,
+            vendor: String(draft.vendor || "").trim(),
+            name: String(draft.name || "").trim(),
+            color: String(draft.color || "").trim()
+          }));
+        } catch (e) {}
+        closeModal();
+        render(latestSlots.filter(function (x) { return !x.is_holder; }), latestConnected);
+        return;
+      }
             const normalizedVendor = String(draft.vendor || "").trim().toLowerCase();
       const preset = listPresetsForType(normalizedType).find(function (p) {
         return String(p.name || "").trim().toLowerCase() === String(draft.name || "").trim().toLowerCase() &&
@@ -1406,6 +1421,9 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
     mapBtn.title = "Map G-Code filament types/colors to CFS-C slots and start print";
     mapBtn.onclick = async function () {
       closeModal();
+      // Use the Map & Print dialog from k1c-cfs-map.js (sends BOX_MODIFY_TN and leaves slot info untouched).
+      // The legacy inline dialog below is only a fallback if that script failed to load.
+      if (typeof window.openMapAndPrintModal === "function") { window.openMapAndPrintModal(""); return; }
       const overlay = document.createElement("div");
       overlay.id = MODAL_ID;
       overlay.setAttribute("style", "position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;");
@@ -2836,6 +2854,9 @@ setInterval(function(){
           ? JSON.stringify({ spool_id: Number(es.spool_id), vendor: es.brand || "", type: es.type || "", color: es.color || "", rem_g: Number(es.rem_g || 0) })
           : "";
         var curStr = window.localStorage.getItem("k1c_cfs_holder_cache") || "";
+        // Keep a manual Spool Holder entry when Spoolman has no spool assigned.
+        var isManual = false; try { isManual = !!(JSON.parse(curStr || "null") || {}).manual; } catch (e) {}
+        if (!nextStr && isManual) return;
         if (nextStr !== curStr) {
           if (nextStr) window.localStorage.setItem("k1c_cfs_holder_cache", nextStr);
           else window.localStorage.removeItem("k1c_cfs_holder_cache");
