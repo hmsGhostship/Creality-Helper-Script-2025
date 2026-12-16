@@ -1,6 +1,9 @@
 #!/bin/sh
 
 set -e
+# root's default umask on these printers is 0077: files written by git reset or cp
+# would become root-only, and Klipper (running as "creality") could not read them.
+umask 022
 clear
 trap 'echo -en "\033[m"' EXIT INT
 
