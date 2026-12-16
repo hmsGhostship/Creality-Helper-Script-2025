@@ -144,6 +144,9 @@ backup_user_configs() {
   for f in cfs-overrides.json .lll_nexusp_guard_enabled .cfs_addon_mainsail .cfs_addon_fluidd oe_ram_guard.cfg camera-settings.cfg; do
     [ -f "${HS_CONFIG_FOLDER}/${f}" ] && cp -af "${HS_CONFIG_FOLDER}/${f}" "$PRESERVE_TMP/hs_cfg/"
   done
+  # The loop's status is the last "[ -f ]" test: if that file is absent the
+  # function would return 1 and helper.sh's "set -e" would silently exit.
+  return 0
 }
 
 restore_user_configs() {
