@@ -741,7 +741,9 @@
     saveButton.textContent = window.__k1cI18n ? __k1cI18n.t("saving") : "Saving";
     try {
       const normalizedType = String(draft.type || "").trim().toUpperCase();
-      // Spool Holder: saved locally (manual entry), never sent to nexusp (paused in LLL mode).
+      // Spool Holder: always saved locally (the panel shows this copy, and nexusp
+      // is stopped in FLY-LLL Plus external spool mode); also sent to nexusp
+      // when it is running, so the printer screen shows the same material.
       if (slot.is_holder) {
         try {
           window.localStorage.setItem("k1c_cfs_holder_cache", JSON.stringify({
@@ -751,6 +753,31 @@
             name: String(draft.name || "").trim(),
             color: String(draft.color || "").trim()
           }));
+        } catch (e) {}
+        try {
+          const hVendor = String(draft.vendor || "").trim().toLowerCase();
+          const hPreset = listPresetsForType(normalizedType).find(function (p) {
+            return String(p.name || "").trim().toLowerCase() === String(draft.name || "").trim().toLowerCase() &&
+                   (!hVendor || String(p.vendor || "").trim().toLowerCase() === hVendor);
+          }) || findPresetByTypeAndName(normalizedType, draft.name) || MATERIAL_PRESETS[normalizedType] || null;
+          const hSent = sendJson({
+            method: "set",
+            params: {
+              modifyMaterial: {
+                boxId: typeof slot.box_id === "number" ? slot.box_id : 0,
+                id: 0,
+                rfid: hPreset && hPreset.rfid ? hPreset.rfid : String((slot.raw && slot.raw.rfid) || ""),
+                type: normalizedType,
+                vendor: String(draft.vendor || "").trim(),
+                name: String(draft.name || "").trim(),
+                color: printerColorValue(String(draft.color || "").trim()),
+                minTemp: normalizeTemperatureValue(hPreset ? hPreset.temp_min : draft.temp_min),
+                maxTemp: normalizeTemperatureValue(hPreset ? hPreset.temp_max : draft.temp_max),
+                pressure: hPreset && hPreset.pressure ? hPreset.pressure : String((slot.raw && slot.raw.pressure) || ""),
+              },
+            },
+          });
+          if (hSent) window.setTimeout(requestBoxsInfo, 350);
         } catch (e) {}
         closeModal();
         render(latestSlots.filter(function (x) { return !x.is_holder; }), latestConnected);
@@ -1710,7 +1737,8 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
     } else {
       var hBuilt = buildStandaloneHolderSlot();
       incoming = incoming.map(function (x) {
-        return (x && x.is_holder) ? Object.assign({}, x, hBuilt, { slot: x.slot || "EXT", display_label: x.display_label || "Spool Holder" }) : x;
+        // Keep nexusp's own holder data (box id, material code) for saving.
+        return (x && x.is_holder) ? Object.assign({}, x, hBuilt, { slot: x.slot || "EXT", display_label: x.display_label || "Spool Holder", box_id: typeof x.box_id === "number" ? x.box_id : 0, raw: x.raw || {} }) : x;
       });
     }
     if (!connected) {
