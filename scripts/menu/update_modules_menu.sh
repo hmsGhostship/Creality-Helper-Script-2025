@@ -432,7 +432,7 @@ function update_modules_menu() {
     fi
 
     if [ "$idx" -eq 0 ]; then
-      echo -e " │  ${green}All installed modules are up to date! No pending updates.      ${white}│"
+      echo -e " │  ${green}All installed modules are up to date! No pending updates.     ${white}│"
     fi
 
     hr
