@@ -11,6 +11,7 @@ cfs_material_editor:CFS-C Material Database Editor (port 8088)
 cfs_mainsail:CFS-C Dashboard Panel (Mainsail / Fluidd)
 cfs_filament_guard:CFS-C Pre-Print Filament Guard
 lll_nexusp_guard:FLY-LLL Plus Safety & Nexusp Guard
+can_cutter_stabilizer:CFS-C CAN Buffer-Cutter Timeout Stabilizer
 cfs_c_purge_speed_fix:CFS-C Universal Purge Speed Fix
 cfs_c_purge_volume_fix:CFS-C Purge Volume Fix (Prime Tower)
 dxc_sensor:Toolhead Filament Sensor (DXC / Extruder)
@@ -39,6 +40,7 @@ is_module_installed() {
     cfs_mainsail) [ -f "${HS_CONFIG_FOLDER}/.cfs_addon_mainsail" ] || [ -f "${HS_CONFIG_FOLDER}/.cfs_addon_fluidd" ] || [ -f "${MAINSAIL_FOLDER}/k1c-cfs-panel.js" ] || [ -f "${FLUIDD_FOLDER}/k1c-cfs-panel.js" ] ;;
     cfs_filament_guard) [ -f "${KLIPPER_EXTRAS_FOLDER}/cfs_filament_guard.py" ] || grep -q "cfs_filament_guard" "$PRINTER_CFG" 2>/dev/null ;;
     lll_nexusp_guard) [ -f "${HS_CONFIG_FOLDER}/.lll_nexusp_guard_enabled" ] || grep -q "cfs_lll_safety.cfg" "$PRINTER_CFG" 2>/dev/null ;;
+    can_cutter_stabilizer) [ -f "${KLIPPER_EXTRAS_FOLDER}/can_cutter_stabilizer.py" ] ;;
     cfs_c_purge_speed_fix) grep -q -a -b -o "E-10 F120" "${KLIPPER_EXTRAS_FOLDER}/box_control.pyc" 2>/dev/null ;;
     cfs_c_purge_volume_fix) grep -q "extrude_length:[[:space:]]*40" "$BOX_CFG" 2>/dev/null ;;
     dxc_sensor) grep -q "^\[include Helper-Script/dxc_sensor.cfg\]" "$PRINTER_CFG" 2>/dev/null ;;
@@ -197,6 +199,11 @@ install_single_module_update() {
       [ -x "${INITD_FOLDER}/S99web_addon_guard" ] && "${INITD_FOLDER}/S99web_addon_guard" restart >/dev/null 2>&1 || true
       need_klipper_restart=1
       ok_msg "CFS-C Dashboard Panel updated!"
+      ;;
+    can_cutter_stabilizer)
+      sh "${HS_SCRIPTS}/can_cutter_stabilizer.sh" install
+      need_klipper_restart=1
+      ok_msg "CFS-C CAN Buffer-Cutter Timeout Stabilizer updated!"
       ;;
     lll_nexusp_guard)
       cp -f "${HS_FILES}/cfs-lll-plus-safety/cfs_lll_safety.cfg" "${HS_CONFIG_FOLDER}/"
@@ -379,6 +386,10 @@ scan_installed_vs_repo() {
       done
     done
     check_print_guard "cfs_mainsail"
+  fi
+
+  if is_module_installed "can_cutter_stabilizer"; then
+    check_diff_file "can_cutter_stabilizer" "${HS_FILES}/can-cutter-stabilizer/can_cutter_stabilizer.py" "${KLIPPER_EXTRAS_FOLDER}/can_cutter_stabilizer.py"
   fi
 
   if is_module_installed "lll_nexusp_guard"; then
