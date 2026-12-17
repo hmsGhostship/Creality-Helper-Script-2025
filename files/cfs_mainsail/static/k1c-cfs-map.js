@@ -46,22 +46,30 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
     if (!m) return "";
     return [m[1], m[2], m[3]].map((x) => parseInt(x, 10).toString(16).padStart(2, "0")).join("").toUpperCase();
   };
-  let reqs = [], assigns = [], lastSlots = [];
+  let reqs = [], assigns = [], lastSlots = [], extGuard = false;
 
-  // External spool mode (filament loaded through the FLY-LLL Plus, nexusp paused):
-  // the CFS-C cannot feed, so the only source is the Spool Holder ("EXT").
+  // External spool ("EXT", Spool Holder):
+  // - forced: filament loaded through the FLY-LLL Plus (nexusp paused), the
+  //   CFS-C cannot feed, so EXT is the only source;
+  // - offered: the shared print guard (cfs_print_guard.cfg) is installed, so a
+  //   manually fed external spool can be chosen instead of the CFS-C slots.
+  // Returns { spool, forced } or null.
   async function getExternalSpool() {
+    let forced = false;
     try {
-      const r = await fetch("/printer/objects/query?gcode_macro%20_LLL_WATCHER_STATE", { cache: "no-store" });
+      const r = await fetch("/printer/objects/query?gcode_macro%20_LLL_WATCHER_STATE&gcode_macro%20_CFS_EXT_PRINT", { cache: "no-store" });
       const st = ((await r.json()).result || {}).status || {};
       const w = st["gcode_macro _LLL_WATCHER_STATE"];
-      if (!w || Number(w.nexusp_paused) !== 1) return null;
+      forced = !!w && Number(w.nexusp_paused) === 1;
+      extGuard = !!st["gcode_macro _CFS_EXT_PRINT"];
     } catch (e) { return null; }
+    if (!forced && !extGuard) return null;
     let h = {};
     try { h = JSON.parse(localStorage.getItem("k1c_cfs_holder_cache") || "null") || {}; } catch (e) {}
     const mat = String(h.type || "").trim() || "External";
     const hex = (String(h.color || "").replace(/^#/, "").toUpperCase().match(/^[0-9A-F]{6}/) || ["9CA3AF"])[0];
-    return { id: "EXT", mat, rem: "Spool Holder (FLY-LLL Plus)", nm: normMat(mat), col: `#${hex}`, nc: hex };
+    const rem = forced ? "Spool Holder (FLY-LLL Plus)" : "Spool Holder (manual feed)";
+    return { forced, spool: { id: "EXT", mat, rem, nm: normMat(mat), col: `#${hex}`, nc: hex } };
   }
 
   function getLoadedSlots() {
@@ -110,7 +118,7 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
     startBtn.style.opacity = bad ? "0.45" : "1";
     startBtn.style.cursor = bad ? "not-allowed" : "pointer";
   }
-  function render(list, slots) {
+  function render(list, slots, preset) {
     const fgFor = (hex) => {
       const h = String(hex || "").replace(/^#/, "");
       if (h.length !== 6) return "#ffffff";
@@ -140,10 +148,11 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
       return dr*dr + dg*dg + db*db;
     };
     const usedIds = new Set();
-    assigns = reqs.map((r) => {
+    assigns = preset ? preset.slice() : reqs.map((r) => {
       if (extOnly) return "EXT";   // every filament of the G-code comes from the external spool
       const rBase = baseMat(r.nm);
-      const compat = slots.filter((x) => baseMat(x.nm) === rBase);
+      // EXT is never picked automatically when CFS-C slots are offered.
+      const compat = slots.filter((x) => x.id !== "EXT" && baseMat(x.nm) === rBase);
       if (!compat.length) return "";
       const scored = compat.map((x) => {
         const exactMat = x.nm === r.nm ? 0 : 5000;
@@ -196,10 +205,21 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
           item.innerHTML = it.rem ? `<div style="line-height:1.2;"><div>${it.label}</div><div style="font-size:11px;font-weight:600;opacity:0.88;">${it.rem}</div></div>` : it.label;
           item.onclick = (ev) => {
             ev.stopPropagation();
+            ddMenu.style.display = "none";
+            // The external spool cannot be mixed with CFS-C slots (the CFS-C is
+            // switched off for the whole print): EXT applies to every filament,
+            // and picking a CFS-C slot clears the other EXT choices.
+            if (it.id === "EXT" && reqs.length > 1) {
+              render(reqs, slots, reqs.map(() => "EXT"));
+              return;
+            }
+            if (it.id !== "EXT" && assigns.includes("EXT") && reqs.length > 1) {
+              render(reqs, slots, assigns.map((a, i) => (i === idx ? it.id : (a === "EXT" ? "" : a))));
+              return;
+            }
             curVal = it.id;
             assigns.splice(idx, 1, curVal);
             updateBtn();
-            ddMenu.style.display = "none";
             validate();
           };
           ddMenu.appendChild(item);
@@ -288,9 +308,9 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
         const tc = h.length === 6 && (parseInt(h.slice(0,2),16)*299 + parseInt(h.slice(2,4),16)*587 + parseInt(h.slice(4,6),16)*114)/1000 > 145 ? "#111827" : "#ffffff";
         return { t, mat, nm: normMat(mat), col, nc: h, tc };
       });
-      const extSpool = await getExternalSpool();
-      let loaded = extSpool ? [extSpool] : getLoadedSlots();
-      if (!loaded.length) {
+      const ext = await getExternalSpool();
+      let loaded = (ext && ext.forced) ? [ext.spool] : getLoadedSlots();
+      if (!loaded.length && !(ext && ext.forced)) {
         try {
           const sr = await fetch(window.location.protocol + "//" + window.location.hostname + ":8088/cfs-gate/slots", { cache: "no-store" });
           if (sr.ok) {
@@ -301,6 +321,7 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
           }
         } catch (e) {}
       }
+      if (ext && !ext.forced) loaded.push(ext.spool);   // offered after the CFS-C slots
       render(list, loaded);
     } catch (err) {
       cardsEl.innerHTML = `<div style="color:#ef4444;font-size:13px;">Fehler: ${err.message}</div>`;
@@ -331,8 +352,13 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
       if (!confirm("CFS-C filament is currently loaded! Printing without a CFS slot uses the external spool holder and will trigger FR0121 unless you retract the CFS-C filament first.\n\nContinue anyway?")) return;
     }
     const useCfsFlag = cmds.length > 0 ? " USECFS=1" : "";
+    // External spool print: tell the print guard to keep the CFS-C off for the
+    // whole print (released by the guard when the print ends).
+    const extCmds = (extGuard && assigns.length > 0 && assigns.every((a) => a === "EXT"))
+      ? ["SET_GCODE_VARIABLE MACRO=_CFS_EXT_PRINT VARIABLE=active VALUE=1", "BOX_ENABLE_CFS_PRINT ENABLE=0"]
+      : [];
     const tail = fromAutoTrigger ? "_CFS_CONFIRM_MAP" : `SDCARD_PRINT_FILE FILENAME="${fileSel.value}"${useCfsFlag}`;
-    const script = [...cmds, tail].join("\n");
+    const script = [...extCmds, ...cmds, tail].join("\n");
     close();
     await fetch("/printer/gcode/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ script }) });
   };

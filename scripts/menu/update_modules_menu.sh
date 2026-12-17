@@ -67,7 +67,7 @@ get_module_paths() {
     cfs_material_editor) echo "scripts/cfs_material_editor.sh files/cfs-material-editor" ;;
     cfs_mainsail) echo "scripts/cfs_mainsail.sh files/cfs_mainsail" ;;
     cfs_filament_guard) echo "scripts/cfs_filament_guard.sh files/cfs_filament_guard" ;;
-    lll_nexusp_guard) echo "scripts/lll_nexusp_guard.sh files/cfs-lll-plus-safety files/macros/lll-plus-nexusp-switch.cfg" ;;
+    lll_nexusp_guard) echo "scripts/lll_nexusp_guard.sh files/cfs-lll-plus-safety files/macros/lll-plus-nexusp-switch.cfg files/cfs_mainsail/klipper/cfs_print_guard.cfg" ;;
     cfs_c_purge_speed_fix) echo "scripts/cfs_c_purge_speed_fix.sh" ;;
     cfs_c_purge_volume_fix) echo "scripts/cfs_c_purge_volume_fix.sh" ;;
     dxc_sensor) echo "scripts/dxc_sensor.sh files/dxc-filament-sensor" ;;
@@ -192,6 +192,7 @@ install_single_module_update() {
       [ ! -f "$CFS_WEB_UI_TARGET_JS" ] && cp -f "$CFS_WEB_UI_SOURCE_JS" "$CFS_WEB_UI_TARGET_JS"
       [ -f "${HS_CONFIG_FOLDER}/.cfs_addon_mainsail" ] && apply_cfs_to_frontend "mainsail" "$MAINSAIL_FOLDER" || true
       [ -f "${HS_CONFIG_FOLDER}/.cfs_addon_fluidd" ] && apply_cfs_to_frontend "fluidd" "$FLUIDD_FOLDER" || true
+      ensure_cfs_print_guard
       restore_user_configs
       [ -x "${INITD_FOLDER}/S99web_addon_guard" ] && "${INITD_FOLDER}/S99web_addon_guard" restart >/dev/null 2>&1 || true
       need_klipper_restart=1
@@ -200,6 +201,8 @@ install_single_module_update() {
     lll_nexusp_guard)
       cp -f "${HS_FILES}/cfs-lll-plus-safety/cfs_lll_safety.cfg" "${HS_CONFIG_FOLDER}/"
       [ -f "${HS_CONFIG_FOLDER}/lll-plus-nexusp-switch.cfg" ] && cp -f "${HS_FILES}/macros/lll-plus-nexusp-switch.cfg" "${HS_CONFIG_FOLDER}/"
+      # The BOX_ENABLE_CFS_PRINT / BOX_MODIFY_TN overrides moved to the shared guard.
+      ensure_cfs_print_guard
       restore_user_configs
       need_klipper_restart=1
       ok_msg "FLY-LLL Plus Safety & Nexusp Guard updated!"
@@ -348,6 +351,17 @@ scan_installed_vs_repo() {
     fi
   }
 
+  # Shared guard macros: missing (not installed yet) or different -> update.
+  check_print_guard() {
+    local mod="$1"
+    [ -f "$CFS_PRINT_GUARD_SRC" ] || return 0
+    [ "$model" = "K1_2025_CFS-C" ] || grep -q "box.cfg" "$PRINTER_CFG" 2>/dev/null || return 0
+    if [ ! -f "${HS_CONFIG_FOLDER}/${CFS_PRINT_GUARD_NAME}" ] || ! cmp -s "$CFS_PRINT_GUARD_SRC" "${HS_CONFIG_FOLDER}/${CFS_PRINT_GUARD_NAME}" 2>/dev/null; then
+      grep -qx "$mod" "$PENDING_UPDATES_FILE" 2>/dev/null || echo "$mod" >> "$PENDING_UPDATES_FILE"
+      found=$((found + 1))
+    fi
+  }
+
   if is_module_installed "cfs_material_editor"; then
     check_diff_file "cfs_material_editor" "$CFS_MAT_EDITOR_SOURCE_FOLDER/server.py" "$CFS_MAT_EDITOR_DEST_FOLDER/server.py"
     check_diff_file "cfs_material_editor" "$CFS_MAT_EDITOR_SOURCE_FOLDER/index.html" "$CFS_MAT_EDITOR_DEST_FOLDER/index.html"
@@ -364,11 +378,13 @@ scan_installed_vs_repo() {
         check_diff_file "cfs_mainsail" "$(dirname "$CFS_WEB_UI_JS")/${web_js}" "${web_dir}/${web_js}"
       done
     done
+    check_print_guard "cfs_mainsail"
   fi
 
   if is_module_installed "lll_nexusp_guard"; then
     check_diff_file "lll_nexusp_guard" "${HS_FILES}/cfs-lll-plus-safety/cfs_lll_safety.cfg" "${HS_CONFIG_FOLDER}/cfs_lll_safety.cfg"
     check_diff_file "lll_nexusp_guard" "${HS_FILES}/macros/lll-plus-nexusp-switch.cfg" "${HS_CONFIG_FOLDER}/lll-plus-nexusp-switch.cfg"
+    check_print_guard "lll_nexusp_guard"
   fi
 
   is_module_installed "restore_input_shapers" && check_diff_file "restore_input_shapers" "$RESTORE_SHAPERS_URL" "$SHAPER_DEFS_FILE"

@@ -269,6 +269,7 @@ function install_menu_k1_2025_cfs_c() {
           else
             sed -i "1a [include Helper-Script/cfs_lll_safety.cfg]" "$PRINTER_CFG"
           fi
+          ensure_cfs_print_guard
 
           if [ -f "$KLIPPY_EXTRAS/gcode_shell_command.py" ] && [ -f "/usr/apps/etc/init.d/CS56nexusp_service" ]; then
             echo -e "  Enabling FLY-LLL Plus Nexusp Auto-Switch..."

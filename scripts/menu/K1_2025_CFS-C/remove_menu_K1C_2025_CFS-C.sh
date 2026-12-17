@@ -242,6 +242,7 @@ function remove_menu_k1_2025_cfs_c() {
             rm -f /usr/data/printer_data/config/Helper-Script/.lll_nexusp_guard_enabled
             sed -i '/cfs_lll_safety.cfg/d' /usr/data/printer_data/config/printer.cfg
             sed -i '/lll-plus-nexusp-switch.cfg/d' /usr/data/printer_data/config/printer.cfg
+            remove_cfs_print_guard_if_unused
             if [ -f "/usr/data/helper-script/backups/CS56nexusp_service.orig" ]; then
               cp -f "/usr/data/helper-script/backups/CS56nexusp_service.orig" "/usr/apps/etc/init.d/CS56nexusp_service"
               chmod +x "/usr/apps/etc/init.d/CS56nexusp_service"

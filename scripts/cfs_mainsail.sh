@@ -15,6 +15,40 @@ cfs_message() {
   bottom_line
 }
 
+# Shared Klipper macros (external spool print + Map & Print mapping lock),
+# used by the CFS-C panel and by the FLY-LLL Plus Safety System.
+CFS_PRINT_GUARD_SRC="/usr/data/helper-script/files/cfs_mainsail/klipper/cfs_print_guard.cfg"
+CFS_PRINT_GUARD_NAME="cfs_print_guard.cfg"
+
+ensure_cfs_print_guard() {
+  [ -f "$CFS_PRINT_GUARD_SRC" ] || return 0
+  # Only with a CFS-C: without it BOX_ENABLE_CFS_PRINT / BOX_MODIFY_TN do not
+  # exist and Klipper would refuse to rename them.
+  [ "$model" = "K1_2025_CFS-C" ] || grep -q "box.cfg" "$PRINTER_CFG" 2>/dev/null || return 0
+  mkdir -p "$HS_CONFIG_FOLDER"
+  cp -f "$CFS_PRINT_GUARD_SRC" "${HS_CONFIG_FOLDER}/${CFS_PRINT_GUARD_NAME}"
+  chmod 644 "${HS_CONFIG_FOLDER}/${CFS_PRINT_GUARD_NAME}"
+  if [ -f "$PRINTER_CFG" ] && ! grep -q "^\[include Helper-Script/${CFS_PRINT_GUARD_NAME}\]" "$PRINTER_CFG"; then
+    if grep -q "^[[:space:]]*#[[:space:]]*CreateDate:" "$PRINTER_CFG"; then
+      sed -i "/^[[:space:]]*#[[:space:]]*CreateDate:.*/a [include Helper-Script/${CFS_PRINT_GUARD_NAME}]" "$PRINTER_CFG"
+    else
+      sed -i "1a [include Helper-Script/${CFS_PRINT_GUARD_NAME}]" "$PRINTER_CFG"
+    fi
+  fi
+  return 0
+}
+
+# Removes the shared macros only when neither the panel nor the FLY-LLL Plus
+# Safety System still uses them.
+remove_cfs_print_guard_if_unused() {
+  [ -f "${HS_CONFIG_FOLDER}/.cfs_addon_mainsail" ] && return 0
+  [ -f "${HS_CONFIG_FOLDER}/.cfs_addon_fluidd" ] && return 0
+  grep -q "^\[include Helper-Script/cfs_lll_safety\.cfg\]" "$PRINTER_CFG" 2>/dev/null && return 0
+  rm -f "${HS_CONFIG_FOLDER}/${CFS_PRINT_GUARD_NAME}"
+  [ -f "$PRINTER_CFG" ] && sed -i "/^\[include Helper-Script\/cfs_print_guard\.cfg\]/d" "$PRINTER_CFG"
+  return 0
+}
+
 apply_cfs_to_frontend() {
   local FRONTEND="$1"
   local TARGET_DIR="$2"
@@ -104,6 +138,7 @@ install_cfs_integration() {
             printf "\n[cfs_material_db]\n" >> "${PRINTER_CFG}"
           fi
         fi
+        ensure_cfs_print_guard
 
         mkdir -p /usr/apps/etc/init.d
         cat << 'EOF' > /usr/apps/etc/init.d/S99web_addon_guard
@@ -212,6 +247,7 @@ remove_cfs_integration() {
     rm -f "$CFS_WEB_UI_TARGET_JS"
     rm -f "${KLIPPY_EXTRAS}/cfs_material_db.py"
     [ -f "${PRINTER_CFG}" ] && sed -i "/^\[cfs_material_db\]$/d" "${PRINTER_CFG}"
+    remove_cfs_print_guard_if_unused
     echo -e "Info: Removed shared Klipper CFS-C backend files."
   else
     echo -e "Info: Keeping shared Klipper backend active for the remaining web interface."

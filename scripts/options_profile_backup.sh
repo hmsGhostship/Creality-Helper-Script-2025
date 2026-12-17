@@ -201,6 +201,7 @@ function install_fly_lll_for_profile(){
     else
       sed -i "1a [include Helper-Script/cfs_lll_safety.cfg]" "$PRINTER_CFG"
     fi
+    ensure_cfs_print_guard
     if [ -f "$KLIPPY_EXTRAS/gcode_shell_command.py" ] && [ -f "/usr/apps/etc/init.d/CS56nexusp_service" ]; then
       mkdir -p "/usr/data/helper-script/backups" "$HS_CONFIG_FOLDER"
       [ -f "/usr/data/helper-script/backups/CS56nexusp_service.orig" ] || cp -f "/usr/apps/etc/init.d/CS56nexusp_service" "/usr/data/helper-script/backups/CS56nexusp_service.orig"
