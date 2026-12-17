@@ -61,7 +61,9 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
       const st = ((await r.json()).result || {}).status || {};
       const w = st["gcode_macro _LLL_WATCHER_STATE"];
       forced = !!w && Number(w.nexusp_paused) === 1;
-      extGuard = !!st["gcode_macro _CFS_EXT_PRINT"];
+      // Klipper returns missing objects as an empty {}: test a field.
+      const g = st["gcode_macro _CFS_EXT_PRINT"];
+      extGuard = !!g && Object.prototype.hasOwnProperty.call(g, "active");
     } catch (e) { return null; }
     if (!forced && !extGuard) return null;
     let h = {};
