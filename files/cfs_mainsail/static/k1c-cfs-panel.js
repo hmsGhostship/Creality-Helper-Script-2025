@@ -1975,18 +1975,21 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
         if (typeof item !== "undefined" && item && item.dataset) {
           item.dataset.rfidRem = rem.pct + "%" + (rem.grams != null ? " (~" + rem.grams + "g)" : "");
         }
+        info.style.minWidth = "0";
+        info.style.flex = "1";
         var remWrap = document.createElement("div");
-        remWrap.style.cssText = "display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11px;color:#b8c0cc;";
-        var bar = document.createElement("div");
-        bar.style.cssText = "flex:1;max-width:64px;height:4px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;";
-        var fill = document.createElement("div");
-        fill.style.cssText = "height:100%;width:" + rem.pct + "%;background:" + (rem.pct <= 15 ? "#ff6b6b" : normalizeColor(slot.color)) + ";";
-        bar.appendChild(fill);
+        remWrap.style.cssText = "display:flex;flex-direction:column;gap:4px;margin-top:5px;width:100%;font-size:11px;color:#b8c0cc;";
         var lbl = document.createElement("span");
+        lbl.style.cssText = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;";
         var prefix = rem.source ? (rem.source + " · ") : (rem.hasRfid ? "RFID · " : "");
         lbl.textContent = prefix + rem.pct + "%" + (rem.grams != null ? " (" + (rem.source === "SM" ? "" : "~") + rem.grams + "g)" : "");
-        remWrap.appendChild(bar);
+        var bar = document.createElement("div");
+        bar.style.cssText = "width:100%;height:7px;border-radius:999px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.08);overflow:hidden;";
+        var fill = document.createElement("div");
+        fill.style.cssText = "height:100%;border-radius:999px;transition:width .25s ease;width:" + rem.pct + "%;background:" + (rem.pct <= 15 ? "#ff6b6b" : normalizeColor(slot.color)) + ";";
+        bar.appendChild(fill);
         remWrap.appendChild(lbl);
+        remWrap.appendChild(bar);
         info.appendChild(remWrap);
       }
       main.appendChild(info);
