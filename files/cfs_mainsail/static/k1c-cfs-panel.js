@@ -1877,10 +1877,17 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
     const isPresent = !!(selectedSlotData && selectedSlotData.present);
     const isHolderSelected = !!(selectedSlotData && selectedSlotData.is_holder);
     const col1CollisionLock = !!(lllSensorInstalled && !nexuspPaused && lllFilamentDetected && !extFilamentDetected);
+    // Without the FLY-LLL Plus: the Spool Holder is in use when the toolhead sensor
+    // detects filament and no CFS-C slot is loaded (manually fed external spool).
+    const holderSlotData = latestSlots.find(function (s) { return s.is_holder; });
+    const holderInHead = !!(holderSlotData && holderSlotData.selected);
     const holderReady = lllSensorInstalled
       ? !!(isHolderSelected && nexuspPaused && lllFilamentDetected && extFilamentDetected)
-      : !!(isHolderSelected && nexuspPaused && extFilamentDetected);
-    const matrixBlock = isHolderSelected ? !holderReady : col1CollisionLock;
+      : !!(isHolderSelected && extFilamentDetected && holderInHead);
+    // A CFS-C retract with an external filament in the head ends in FR0122
+    // ("current material unknown"): retract it from the Spool Holder instead.
+    const extInHeadNoLll = !lllSensorInstalled && holderInHead;
+    const matrixBlock = isHolderSelected ? !holderReady : (col1CollisionLock || extInHeadNoLll);
     if (feedBtnEl) {
       const allowHolderFeed = holderReady;
       feedBtnEl.disabled = actionLocked || !!actionSlot || matrixBlock || (!allowHolderFeed && isLoaded) || !isPresent;
@@ -1911,15 +1918,22 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
     try {
       const res = await queryKlipperObject("filament_switch_sensor%20lll_plus_sensor&filament_switch_sensor%20filament_sensor&gcode_macro%20_LLL_WATCHER_STATE");
       const st = (res && res.result && res.result.status) || {};
-      const hasLll = Object.prototype.hasOwnProperty.call(st, "filament_switch_sensor lll_plus_sensor");
+      // Klipper also returns objects that do not exist, as an empty {}: test a
+      // field, not the key, or a removed FLY-LLL Plus looks installed and empty
+      // (Spool Holder greyed out and not editable).
+      const has = function (key, field) {
+        return !!st[key] && Object.prototype.hasOwnProperty.call(st[key], field);
+      };
+      const hasLll = has("filament_switch_sensor lll_plus_sensor", "filament_detected");
       const lllDet = hasLll ? !!st["filament_switch_sensor lll_plus_sensor"].filament_detected : false;
-      const extDet = Object.prototype.hasOwnProperty.call(st, "filament_switch_sensor filament_sensor")
+      const extDet = has("filament_switch_sensor filament_sensor", "filament_detected")
         ? !!st["filament_switch_sensor filament_sensor"].filament_detected
         : false;
-      const hasWatcher = Object.prototype.hasOwnProperty.call(st, "gcode_macro _LLL_WATCHER_STATE");
+      const hasWatcher = has("gcode_macro _LLL_WATCHER_STATE", "nexusp_paused");
+      // Without the FLY-LLL Plus watcher nexusp is never paused.
       const nPaused = hasWatcher
         ? (Number(st["gcode_macro _LLL_WATCHER_STATE"].nexusp_paused) === 1)
-        : true;
+        : false;
       if (hasLll !== lllSensorInstalled || lllDet !== lllFilamentDetected || extDet !== extFilamentDetected || nPaused !== nexuspPaused) {
         const wasPaused = nexuspPaused;
         lllSensorInstalled = hasLll;
