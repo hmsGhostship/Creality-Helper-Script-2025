@@ -1,6 +1,6 @@
 #!/bin/sh
 
-set -e
+# set -e disabled for safe module scanning
 
 PENDING_UPDATES_FILE="/usr/data/printer_data/config/Helper-Script/.pending_module_updates"
 PRESERVE_TMP="/tmp/hs_module_updater_preserve"
@@ -94,7 +94,7 @@ get_module_paths() {
 record_pending_module_updates() {
   local upstream_ref="$1"
   mkdir -p "${HS_CONFIG_FOLDER}"
-  touch "$PENDING_UPDATES_FILE"
+  : > "$PENDING_UPDATES_FILE"
 
   local OLD_IFS="$IFS"
   IFS='
@@ -340,7 +340,7 @@ install_single_module_update() {
 # Vergleicht installierte Dateien auf dem Drucker direkt mit den Repo-Dateien
 scan_installed_vs_repo() {
   mkdir -p "${HS_CONFIG_FOLDER}"
-  touch "$PENDING_UPDATES_FILE"
+  : > "$PENDING_UPDATES_FILE"
   local found=0
 
   check_diff_file() {
@@ -398,6 +398,7 @@ scan_installed_vs_repo() {
 }
 
 function update_modules_menu() {
+  [ -f "$PENDING_UPDATES_FILE" ] || scan_installed_vs_repo >/dev/null 2>&1 || true
   while true; do
     clear
     top_line
