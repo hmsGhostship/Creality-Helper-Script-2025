@@ -978,15 +978,25 @@
 
   let latestBoxInfoList = [];
   window.__k1cSmSlots = window.__k1cSmSlots || [];
-  function computeSlotRemaining(slot) {
-    if (!slot || !slot.present) return null;
+  // color_box/box_info entry (Moonraker database) for a CFS slot, or null.
+  function boxInfoForSlot(slot) {
     var idx = (slot.material_index != null && slot.material_index !== "" && !isNaN(Number(slot.material_index)) && Number(slot.material_index) >= 0) ? Number(slot.material_index) : -1;
     if (idx < 0 || idx >= latestBoxInfoList.length) {
       var sm = String(slot.slot || slot.id || "").match(/([A-D])$/i);
       if (sm) idx = "ABCD".indexOf(sm[1].toUpperCase());
     }
-    var bi = (Array.isArray(latestBoxInfoList) && idx >= 0 && idx < latestBoxInfoList.length) ? latestBoxInfoList[idx] : null;
-    if (bi && (Number(bi.editable) === 0 || String(bi.vender || "").trim()) && Number(bi.total_len || 0) > 0) {
+    return (Array.isArray(latestBoxInfoList) && idx >= 0 && idx < latestBoxInfoList.length) ? latestBoxInfoList[idx] : null;
+  }
+
+  // A real RFID spool: not editable or RFID vendor set, and a length read from the tag.
+  function boxInfoHasRfid(bi) {
+    return !!bi && (Number(bi.editable) === 0 || !!String(bi.vender || "").trim()) && Number(bi.total_len || 0) > 0;
+  }
+
+  function computeSlotRemaining(slot) {
+    if (!slot || !slot.present) return null;
+    var bi = boxInfoForSlot(slot);
+    if (boxInfoHasRfid(bi)) {
       var raw = slot.raw || {};
       var totalLen = Number(bi.total_len || raw.total_len || raw.totalMaterialLength || 0);
       var usedLen = Number(slot.used_material_length || raw.usedMaterialLength || 0);
@@ -1026,8 +1036,13 @@
 
   function isSlotRfid(slot) {
     if (!slot || !slot.present) return false;
-    var r = String(slot.rfid == null ? "" : slot.rfid).trim().toLowerCase();
-    return r !== "" && r !== "0" && r !== "false" && r !== "none" && r !== "null";
+    if (slot.is_holder) {
+      var r = String(slot.rfid == null ? "" : slot.rfid).trim().toLowerCase();
+      return r !== "" && r !== "0" && r !== "false" && r !== "none" && r !== "null";
+    }
+    // For CFS slots, slot.rfid holds the material code (e.g. "01001"), set on any
+    // manually assigned spool: it does not mean an RFID tag was read.
+    return boxInfoHasRfid(boxInfoForSlot(slot));
   }
 
   function openEditModal(slot) {
