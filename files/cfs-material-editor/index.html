@@ -539,10 +539,20 @@ async function refreshSpoolmanPill(){
     const qKeys = Object.keys(q);
     const qSum = qKeys.reduce((a,k)=>a+(Number(q[k])||0),0);
     if(st.online){
+      const rawHost = String(SETTINGS.spoolman_host || '').trim().replace(/\/+$/, '');
+      const port = Number(SETTINGS.spoolman_port) || 7912;
+      const base = /^https?:\/\//i.test(rawHost) ? rawHost : ('http://' + rawHost);
+      const smUrl = /:\d+$/.test(base) ? base : (base + ':' + port);
       pill.style.borderColor = '#166534'; pill.style.background = '#052e16'; pill.style.color = '#4ade80';
-      pill.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#22c55e"></span>Spoolman Online' + (qSum>0 ? ` · syncing ${Math.round(qSum)}mm` : '');
+      pill.style.cursor = 'pointer';
+      pill.title = 'Spoolman öffnen (' + smUrl + ')';
+      pill.onclick = function(){ window.open(smUrl, '_blank', 'noopener'); };
+      pill.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#22c55e"></span>Spoolman Online' + (qSum>0 ? ` · syncing ${Math.round(qSum)}mm` : '') + ' <span style="opacity:.8">↗</span>';
     } else {
       pill.style.borderColor = '#991b1b'; pill.style.background = '#450a0a'; pill.style.color = '#fca5a5';
+      pill.style.cursor = 'default';
+      pill.title = 'Spoolman Offline';
+      pill.onclick = null;
       pill.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#ef4444"></span>Spoolman Offline' + (qSum>0 ? ` · ${Math.round(qSum)}mm buffered` : ' · buffering');
     }
   }catch(e){}
