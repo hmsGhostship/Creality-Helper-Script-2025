@@ -799,22 +799,18 @@
             return String(p.name || "").trim().toLowerCase() === String(draft.name || "").trim().toLowerCase() &&
                    (!hVendor || String(p.vendor || "").trim().toLowerCase() === hVendor);
           }) || findPresetByTypeAndName(normalizedType, draft.name) || MATERIAL_PRESETS[normalizedType] || null;
-          const hSent = sendJson({
-            method: "set",
-            params: {
-              modifyMaterial: {
-                boxId: typeof slot.box_id === "number" ? slot.box_id : 0,
-                id: 0,
-                rfid: hPreset && hPreset.rfid ? hPreset.rfid : String((slot.raw && slot.raw.rfid) || ""),
-                type: normalizedType,
-                vendor: String(draft.vendor || "").trim(),
-                name: String(draft.name || "").trim(),
-                color: printerColorValue(String(draft.color || "").trim()),
-                minTemp: normalizeTemperatureValue(hPreset ? hPreset.temp_min : draft.temp_min),
-                maxTemp: normalizeTemperatureValue(hPreset ? hPreset.temp_max : draft.temp_max),
-                pressure: hPreset && hPreset.pressure ? hPreset.pressure : String((slot.raw && slot.raw.pressure) || ""),
-              },
-            },
+          // Kept until the printer reports it (see syncHolderIfPending).
+          const hSent = sendHolderMaterial({
+            boxId: typeof slot.box_id === "number" ? slot.box_id : 0,
+            id: 0,
+            rfid: hPreset && hPreset.rfid ? hPreset.rfid : String((slot.raw && slot.raw.rfid) || ""),
+            type: normalizedType,
+            vendor: String(draft.vendor || "").trim(),
+            name: String(draft.name || "").trim(),
+            color: printerColorValue(String(draft.color || "").trim()),
+            minTemp: normalizeTemperatureValue(hPreset ? hPreset.temp_min : draft.temp_min),
+            maxTemp: normalizeTemperatureValue(hPreset ? hPreset.temp_max : draft.temp_max),
+            pressure: hPreset && hPreset.pressure ? hPreset.pressure : String((slot.raw && slot.raw.pressure) || ""),
           });
           if (hSent) window.setTimeout(requestBoxsInfo, 350);
         } catch (e) {}
