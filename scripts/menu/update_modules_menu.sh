@@ -201,7 +201,7 @@ install_single_module_update() {
       ok_msg "CFS-C Dashboard Panel updated!"
       ;;
     can_cutter_stabilizer)
-      sh "${HS_SCRIPTS}/can_cutter_stabilizer.sh" install
+      install_can_cutter_stabilizer
       need_klipper_restart=1
       ok_msg "CFS-C CAN Buffer-Cutter Timeout Stabilizer updated!"
       ;;
