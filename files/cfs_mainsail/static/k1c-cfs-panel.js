@@ -2203,12 +2203,18 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
     .catch(err => {});
   }
 })();
+// Is the CFS-C in use (as opposed to the external spool)? The previous check looked
+// for CFS_MAP_TOOL / BOX_GO_TO_EXTRUDER / BOX_START_PRINT, which K1 Max 2025 firmware
+// does not have, so it always answered "no" and Map & Print never auto-opened.
 window.__isCfsNexusActive = async function() {
   try {
-    const r = await fetch("/printer/gcode/help");
-    const j = await r.json();
-    const res = j.result || {};
-    return Boolean(res.CFS_MAP_TOOL || res.BOX_GO_TO_EXTRUDER || res.BOX_START_PRINT);
+    const r = await fetch("/printer/objects/query?gcode_macro%20_LLL_WATCHER_STATE&filament_switch_sensor%20lll_plus_sensor&box=state");
+    const st = ((await r.json()).result || {}).status || {};
+    const watcher = st["gcode_macro _LLL_WATCHER_STATE"];
+    if (watcher && Number(watcher.nexusp_paused) === 1) return false;   // nexusp paused: external spool mode
+    const lll = st["filament_switch_sensor lll_plus_sensor"];
+    if (lll && lll.filament_detected) return false;                     // filament in the FLY-LLL Plus
+    return !!(st.box && String(st.box.state || "").toLowerCase() === "connect");
   } catch (e) {
     return true;
   }
