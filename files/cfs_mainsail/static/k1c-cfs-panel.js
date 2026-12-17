@@ -1096,6 +1096,60 @@
   }
 
 
+  function isHexTagStr(s) {
+    return /^[0-9A-Fa-f]{16,}$/.test(String(s || "").trim());
+  }
+
+  function ensureK1cDbLoaded() {
+    if (window.__k1cDbLoading || Array.isArray(window.__k1cCachedDbList)) return;
+    window.__k1cDbLoading = true;
+    var edUrl = window.location.protocol + "//" + window.location.hostname + ":8088/api/materials";
+    fetch(edUrl, { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var lst = (d && Array.isArray(d.items)) ? d.items : [];
+        if (lst.length) {
+          window.__k1cCachedDbList = lst;
+          if (typeof render === "function" && Array.isArray(latestSlots)) render(latestSlots, latestConnected);
+        }
+      }).catch(function () { window.__k1cDbLoading = false; });
+  }
+
+  function resolveSlotBrandAndName(slot) {
+    if (!slot || !slot.present) return "";
+    ensureK1cDbLoaded();
+    var raw = slot.raw || {};
+    var bi = boxInfoForSlot(slot) || {};
+    var candIds = [slot.material_id, bi.material_type, raw.material_id, raw.materialType, slot.rfid, bi.name, slot.name];
+    var matId = "";
+    for (var i = 0; i < candIds.length; i++) {
+      var v = String(candIds[i] || "").trim();
+      if (/^[0-9]{5}$/.test(v)) { matId = v; break; }
+      if (v.length >= 17 && isHexTagStr(v)) { matId = v.substring(12, 17); break; }
+    }
+    var brand = String(slot.brand || bi.vender || bi.vendor || raw.brand || raw.vender || raw.vendor || "").trim();
+    var name  = String(slot.material_name || slot.name || bi.name || bi.filament_name || raw.material_name || raw.name || "").trim();
+    if (isHexTagStr(brand) || /^[0-9]{5}$/.test(brand)) brand = "";
+    if (isHexTagStr(name)  || /^[0-9]{5}$/.test(name))  name = "";
+
+    if ((!brand || !name) && /^[0-9]{5}$/.test(matId) && Array.isArray(window.__k1cCachedDbList)) {
+      var found = window.__k1cCachedDbList.find(function (it) {
+        if (!it) return false;
+        var idVal = (it.base && it.base.id != null) ? it.base.id : it.id;
+        return String(idVal || "").trim() === matId;
+      });
+      if (found) {
+        var bObj = found.base || found;
+        if (!brand) brand = String(bObj.brand || "").trim();
+        if (!name)  name  = String(bObj.name || "").trim();
+      }
+    }
+    if (brand && name) {
+      return name.toLowerCase().indexOf(brand.toLowerCase()) === 0 ? name : (brand + " · " + name);
+    }
+    return brand || name || "";
+  }
+
   function isSlotRfid(slot) {
     if (!slot || !slot.present) return false;
     if (slot.is_holder) {
@@ -1880,6 +1934,15 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       type.textContent = slot.is_holder ? (slot.type && slot.type !== "Empty" ? String(slot.type) : (window.__k1cI18n ? __k1cI18n.t("empty") : "Empty")) : (slot.present ? String(slot.type || (window.__k1cI18n ? __k1cI18n.t("unknown") : "Unknown")) : (window.__k1cI18n ? __k1cI18n.t("empty") : "Empty"));
       info.appendChild(channel);
       info.appendChild(type);
+      var bnLabel = resolveSlotBrandAndName(slot);
+      if (bnLabel) {
+        var bnEl = document.createElement("div");
+        bnEl.className = "k1c-cfs-brand-name";
+        bnEl.style.cssText = "font-size:11px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;max-width:155px;";
+        bnEl.title = bnLabel;
+        bnEl.textContent = bnLabel;
+        info.appendChild(bnEl);
+      }
       var rem = computeSlotRemaining(slot);
       if (rem) {
         if (typeof item !== "undefined" && item && item.dataset) {
