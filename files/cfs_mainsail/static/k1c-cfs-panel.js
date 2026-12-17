@@ -484,6 +484,44 @@
     return sendJson({ method: "get", params: { boxsInfo: 1 } });
   }
 
+  // Spool Holder material saved in the panel, until the printer reports it.
+  // With the FLY-LLL Plus in external spool mode nexusp is stopped and the
+  // update may not be applied: it is sent again until boxsInfo matches.
+  const HOLDER_SYNC_KEY = "k1c_cfs_holder_sync";
+  let holderSyncLastTry = 0;
+
+  function sendHolderMaterial(modifyMaterial, savedAt) {
+    try {
+      window.localStorage.setItem(HOLDER_SYNC_KEY, JSON.stringify({ savedAt: savedAt || Date.now(), material: modifyMaterial }));
+    } catch (e) {}
+    holderSyncLastTry = Date.now();
+    return sendJson({ method: "set", params: { modifyMaterial: modifyMaterial } });
+  }
+
+  function syncHolderIfPending(info) {
+    let entry = null;
+    try { entry = JSON.parse(window.localStorage.getItem(HOLDER_SYNC_KEY) || "null"); } catch (e) {}
+    const pending = entry && entry.material;
+    if (!pending) return;
+    if (Date.now() - Number(entry.savedAt || 0) > 24 * 3600 * 1000) {   // give up after a day
+      try { window.localStorage.removeItem(HOLDER_SYNC_KEY); } catch (e) {}
+      return;
+    }
+    const boxes = info && Array.isArray(info.materialBoxs) ? info.materialBoxs : [];
+    const hBox = boxes.find(function (b) { return b && b.type === 1; });
+    const hMat = hBox && Array.isArray(hBox.materials) ? hBox.materials[0] : null;
+    if (!hMat) return;
+    const colorKey = function (c) { return String(c || "").replace(/^#0?/, "").toLowerCase().slice(-6); };
+    const same = String(hMat.type || "").trim().toUpperCase() === String(pending.type || "").trim().toUpperCase()
+      && colorKey(hMat.color) === colorKey(pending.color);
+    if (same) {
+      try { window.localStorage.removeItem(HOLDER_SYNC_KEY); } catch (e) {}
+      return;
+    }
+    if (Date.now() - holderSyncLastTry < 15000) return;
+    if (sendHolderMaterial(pending, entry.savedAt)) window.setTimeout(requestBoxsInfo, 500);
+  }
+
   function connectWs() {
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
     try {
@@ -532,6 +570,7 @@
           latestSlots = extracted.slots;
           latestConnected = true;
           render(latestSlots, latestConnected);
+          syncHolderIfPending(parsed.boxsInfo);
         }
       }
     };
@@ -760,22 +799,18 @@
             return String(p.name || "").trim().toLowerCase() === String(draft.name || "").trim().toLowerCase() &&
                    (!hVendor || String(p.vendor || "").trim().toLowerCase() === hVendor);
           }) || findPresetByTypeAndName(normalizedType, draft.name) || MATERIAL_PRESETS[normalizedType] || null;
-          const hSent = sendJson({
-            method: "set",
-            params: {
-              modifyMaterial: {
-                boxId: typeof slot.box_id === "number" ? slot.box_id : 0,
-                id: 0,
-                rfid: hPreset && hPreset.rfid ? hPreset.rfid : String((slot.raw && slot.raw.rfid) || ""),
-                type: normalizedType,
-                vendor: String(draft.vendor || "").trim(),
-                name: String(draft.name || "").trim(),
-                color: printerColorValue(String(draft.color || "").trim()),
-                minTemp: normalizeTemperatureValue(hPreset ? hPreset.temp_min : draft.temp_min),
-                maxTemp: normalizeTemperatureValue(hPreset ? hPreset.temp_max : draft.temp_max),
-                pressure: hPreset && hPreset.pressure ? hPreset.pressure : String((slot.raw && slot.raw.pressure) || ""),
-              },
-            },
+          // Kept until the printer reports it (see syncHolderIfPending).
+          const hSent = sendHolderMaterial({
+            boxId: typeof slot.box_id === "number" ? slot.box_id : 0,
+            id: 0,
+            rfid: hPreset && hPreset.rfid ? hPreset.rfid : String((slot.raw && slot.raw.rfid) || ""),
+            type: normalizedType,
+            vendor: String(draft.vendor || "").trim(),
+            name: String(draft.name || "").trim(),
+            color: printerColorValue(String(draft.color || "").trim()),
+            minTemp: normalizeTemperatureValue(hPreset ? hPreset.temp_min : draft.temp_min),
+            maxTemp: normalizeTemperatureValue(hPreset ? hPreset.temp_max : draft.temp_max),
+            pressure: hPreset && hPreset.pressure ? hPreset.pressure : String((slot.raw && slot.raw.pressure) || ""),
           });
           if (hSent) window.setTimeout(requestBoxsInfo, 350);
         } catch (e) {}
