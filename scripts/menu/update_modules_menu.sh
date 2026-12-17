@@ -378,6 +378,7 @@ scan_installed_vs_repo() {
         check_diff_file "cfs_mainsail" "$(dirname "$CFS_WEB_UI_JS")/${web_js}" "${web_dir}/${web_js}"
       done
     done
+    check_print_guard "cfs_mainsail"
   fi
 
   if is_module_installed "lll_nexusp_guard"; then
