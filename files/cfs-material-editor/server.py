@@ -1745,8 +1745,9 @@ def _check_ext_spool_expiry(lll_det, lll_off_since):
 
 def _start_spoolman_slot_watcher():
     def _w():
-        ls, lm, lo, last_loc, lll_was_on, lll_off_since = None, None, False, {}, False, 0.0
+        ls, lm, lo, last_loc, lll_was_on, lll_off_since, tick = None, None, False, {}, False, 0.0, 0
         while True:
+            tick += 1
             try:
                 if _get_auto_restart_queued() and not _is_printer_busy():
                     _restart_nexusp_now()
@@ -1764,7 +1765,7 @@ def _start_spoolman_slot_watcher():
                     on = bool(spoolman_online_status(cfg).get("online"))
                     if on and not lo: _flush_q(cfg)
                     lo = on
-                    lll_det = _is_lll_plus_detected()
+                    lll_det = lll_now
                     ext_st = _load_ext_spool()
                     ext_sid = int(ext_st.get("spool_id") or 0)
                     sl = None if lll_det else _active_slot()
@@ -1775,10 +1776,11 @@ def _start_spoolman_slot_watcher():
                             m_sl = next((x for x in st_now.get("slots", []) if x.get("slot") == sl), {})
                             if str(m_sl.get("resolved_id") or "").isdigit():
                                 tid = int(m_sl["resolved_id"])
-                        try:
-                            _sync_spool_locations(cfg, st_now, _fetch_enriched_spools(cfg), last_loc)
-                        except Exception:
-                            pass
+                        if tick % 3 == 1:
+                            try:
+                                _sync_spool_locations(cfg, st_now, _fetch_enriched_spools(cfg), last_loc)
+                            except Exception:
+                                pass
                     if tid != ls:
                         r = _ureq.Request("http://localhost:7126/server/spoolman/spool_id", data=json.dumps({"spool_id": tid if tid else None}).encode(), method="POST")
                         r.add_header("Content-Type", "application/json")
@@ -1797,7 +1799,7 @@ def _start_spoolman_slot_watcher():
                         lm = None
                         if on: _flush_q(cfg)
             except Exception: pass
-            time.sleep(2)
+            time.sleep(5)
     threading.Thread(target=_w, daemon=True).start()
 
 def _ensure_presets_on_boot():
