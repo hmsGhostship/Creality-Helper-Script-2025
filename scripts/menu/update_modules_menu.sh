@@ -425,14 +425,14 @@ function update_modules_menu() {
           idx=$((idx + 1))
           menu_map="${menu_map}${idx}:${mod_id}:${mod_name}
 "
-          printf " │  ${yellow}%2s)${white} Update %-49s │\n" "$idx" "$mod_name"
+          main_menu_option "$idx" "Update" "$mod_name"
         fi
       done
       IFS="$OLD_IFS"
     fi
 
     if [ "$idx" -eq 0 ]; then
-      echo -e " │  ${green}All installed modules are up to date! No pending updates.     ${white}│"
+      echo -e " │  ${green}All installed modules are up to date! No pending updates.      ${white}│"
     fi
 
     hr

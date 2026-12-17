@@ -65,7 +65,7 @@ function main_menu_ui() {
   local pending_mods
   pending_mods=$(get_pending_module_updates_count 2>/dev/null || echo "0")
   if [ "$pending_mods" -gt 0 ]; then
-    main_menu_option '8' '[Update Modules]' "Menu (${green}${pending_mods} available${white})"
+    main_menu_option '8' '[Update Modules]' "Menu (${pending_mods} available)"
   else
     main_menu_option '8' '[Update Modules]' 'Menu'
   fi
