@@ -4,22 +4,30 @@ import threading
 import json, os, sqlite3, re as _re, urllib.request as _ureq, time
 
 _GATE_STATE_FILE = "/usr/data/printer_data/database/cfs_gate_state.json"
-def _load_gate_enabled():
+_GATE_MODES = ("always", "mismatch", "off")
+
+def _load_gate_mode():
+    # "always": open Map & Print before every print; "mismatch": only when the
+    # loaded CFS-C filaments do not match the G-code; "off": never.
     try:
         with open(_GATE_STATE_FILE, "r", encoding="utf-8") as f:
-            return bool(json.load(f).get("enabled", True))
+            st = json.load(f)
+        if st.get("mode") in _GATE_MODES:
+            return st["mode"]
+        return "always" if st.get("enabled", True) else "mismatch"
     except Exception:
-        return True
+        return "always"
 
-def _save_gate_enabled(val):
+def _save_gate_mode(mode):
     try:
         os.makedirs(os.path.dirname(_GATE_STATE_FILE), exist_ok=True)
         with open(_GATE_STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump({"enabled": bool(val)}, f)
+            json.dump({"mode": mode, "enabled": mode == "always"}, f)
     except Exception:
         pass
 
-_PENDING_ORCA_PRINT = {"filename": "", "enabled": _load_gate_enabled()}
+_PENDING_ORCA_PRINT = {"filename": "", "mode": _load_gate_mode()}
+_PENDING_ORCA_PRINT["enabled"] = _PENDING_ORCA_PRINT["mode"] == "always"
 _PENDING_UPLOAD_CMDS = {}
 
 
@@ -968,6 +976,9 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 self._send_json(200, {"slots": []})
             return
+        if urlparse(self.path).path == "/cfs-gate/enabled":
+            self._send_json(200, {"mode": _PENDING_ORCA_PRINT.get("mode", "always"), "enabled": _PENDING_ORCA_PRINT.get("enabled", True)})
+            return
         if urlparse(self.path).path == "/cfs-gate/pending":
             fn = _PENDING_ORCA_PRINT.get("filename", "")
             self._send_json(200, {"filename": fn})
@@ -1247,9 +1258,13 @@ class Handler(BaseHTTPRequestHandler):
         if _pp == "/cfs-gate/enabled":
             cl = int(self.headers.get("Content-Length", "0") or "0")
             body = json.loads(self.rfile.read(cl).decode("utf-8") or "{}")
-            _PENDING_ORCA_PRINT["enabled"] = bool(body.get("enabled", True))
-            _save_gate_enabled(_PENDING_ORCA_PRINT["enabled"])
-            self._send_json(200, {"ok": True, "enabled": _PENDING_ORCA_PRINT["enabled"]})
+            mode = body.get("mode")
+            if mode not in _GATE_MODES:
+                mode = "always" if body.get("enabled", True) else "mismatch"
+            _PENDING_ORCA_PRINT["mode"] = mode
+            _PENDING_ORCA_PRINT["enabled"] = mode == "always"
+            _save_gate_mode(mode)
+            self._send_json(200, {"ok": True, "mode": mode, "enabled": _PENDING_ORCA_PRINT["enabled"]})
             return
         p = urlparse(self.path).path
         length = int(self.headers.get("Content-Length", 0))

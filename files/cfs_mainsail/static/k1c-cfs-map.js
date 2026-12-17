@@ -272,7 +272,7 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
       let loaded = getLoadedSlots();
       if (!loaded.length) {
         try {
-          const sr = await fetch("/cfs-gate/slots", { cache: "no-store" });
+          const sr = await fetch(window.location.protocol + "//" + window.location.hostname + ":8088/cfs-gate/slots", { cache: "no-store" });
           if (sr.ok) {
             const sj = await sr.json();
             (sj.slots || []).forEach((sl) => {
@@ -322,11 +322,13 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
   setInterval(async function(){
     try {
       if (document.getElementById("cfs-map-print-modal")) return;
-      const r = await fetch("/cfs-gate/pending", { cache: "no-store" });
+      // /cfs-gate/* is served by the material editor (port 8088), not by Mainsail.
+      const gateBase = window.location.protocol + "//" + window.location.hostname + ":8088";
+      const r = await fetch(gateBase + "/cfs-gate/pending", { cache: "no-store" });
       if (!r.ok) return;
       const d = await r.json();
       if (d && d.filename) {
-        await fetch("/cfs-gate/clear", { method: "POST" });
+        await fetch(gateBase + "/cfs-gate/clear", { method: "POST" });
         if (typeof window.openMapAndPrintModal === "function") {
           window.openMapAndPrintModal(d.filename, false);
         }

@@ -1561,7 +1561,9 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
     renderToggle();
     autoLbl.appendChild(swTrack);
     autoLbl.appendChild(autoTxt);
-    fetch("/cfs-gate/enabled").then(r => r.ok ? r.json() : null).then(d => {
+    // /cfs-gate/* is served by the material editor (port 8088), not by Mainsail.
+    const gateBase = window.location.protocol + "//" + window.location.hostname + ":8088";
+    fetch(gateBase + "/cfs-gate/enabled", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => {
       if (d) {
         if (d.mode && ["always", "mismatch", "off"].includes(d.mode)) {
           gateMode = d.mode;
@@ -1578,7 +1580,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       localStorage.setItem("cfs_auto_map_mode", gateMode);
       localStorage.setItem("cfs_auto_map_modal", gateMode === "always" ? "1" : "0");
       renderToggle();
-      fetch("/cfs-gate/enabled", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: gateMode, enabled: gateMode === "always" }) }).catch(()=>{});
+      fetch(gateBase + "/cfs-gate/enabled", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: gateMode, enabled: gateMode === "always" }) }).catch(()=>{});
       fetch("/printer/gcode/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ script: "SAVE_VARIABLE VARIABLE=cfs_auto_map VALUE=" + (gateMode === "always" ? 1 : (gateMode === "mismatch" ? 0 : 2)) }) }).catch(()=>{});
     };
     mapGroup.appendChild(mapBtn);
@@ -2288,21 +2290,32 @@ if (!window.__cfsAutoMapInitSynced) {
   }, 2500);
 }
 
+// Should a print start open Map & Print first? Uses the 3-way switch next to the
+// Map button: "always", "mismatch" (only if the loaded CFS-C filaments do not match
+// the G-code) or "off". Never when the CFS-C is not active (external spool).
+window.__cfsShouldOpenMap = async function(fn) {
+  const mode = localStorage.getItem("cfs_auto_map_mode") || (localStorage.getItem("cfs_auto_map_modal") === "0" ? "mismatch" : "always");
+  if (mode === "off") return false;
+  if (typeof window.__isCfsNexusActive === "function" && !(await window.__isCfsNexusActive())) return false;
+  if (mode !== "mismatch") return true;
+  try {
+    // On a match, the material editor has already sent the BOX_MODIFY_TN mapping to Klipper.
+    const gateBase = window.location.protocol + "//" + window.location.hostname + ":8088";
+    const r = await fetch(gateBase + "/cfs-gate/check?filename=" + encodeURIComponent(fn), { cache: "no-store" });
+    if (r.ok) {
+      const d = await r.json();
+      return !(d && d.match === true);
+    }
+  } catch (e) {}
+  return true;
+};
+
 if (!window.__cfsStartInterceptorInstalled) {
   window.__cfsStartInterceptorInstalled = true;
-  window.__cfsBypassStartOnce = false;
 
-  const shouldInterceptPrint = async () => {
-    if (window.__cfsBypassStartOnce) {
-      window.__cfsBypassStartOnce = false;
-      return false;
-    }
-    if (localStorage.getItem("cfs_auto_map_modal") === "0") return false;
-    if (typeof window.__isCfsNexusActive === "function") {
-      return await window.__isCfsNexusActive();
-    }
-    return true;
-  };
+  // The original send() below does not pass through this wrapper again, so no
+  // "bypass once" flag is needed (one used to stay set and skip the next print).
+  const shouldInterceptPrint = (fn) => window.__cfsShouldOpenMap(fn);
 
   const origSend = WebSocket.prototype.send;
   WebSocket.prototype.send = function(data) {
@@ -2312,11 +2325,10 @@ if (!window.__cfsStartInterceptorInstalled) {
         if (msg && msg.method === "printer.print.start" && msg.params && msg.params.filename) {
           const fn = msg.params.filename;
           const ws = this;
-          shouldInterceptPrint().then((yes) => {
+          shouldInterceptPrint(fn).then((yes) => {
             if (yes && typeof window.openMapAndPrintModal === "function") {
               window.openMapAndPrintModal(fn, false);
             } else {
-              window.__cfsBypassStartOnce = true;
               origSend.call(ws, data);
             }
           });
@@ -2330,11 +2342,10 @@ if (!window.__cfsStartInterceptorInstalled) {
         if (msg && msg.method === "printer.gcode.script" && m) {
           const fn = m.slice(1, 2).join("").trim();
           const ws = this;
-          shouldInterceptPrint().then((yes) => {
+          shouldInterceptPrint(fn).then((yes) => {
             if (yes && typeof window.openMapAndPrintModal === "function") {
               window.openMapAndPrintModal(fn, false);
             } else {
-              window.__cfsBypassStartOnce = true;
               origSend.call(ws, data);
             }
           });
@@ -2367,9 +2378,7 @@ if (!window.__cfsHttpStartInterceptor) {
         try { fn = JSON.parse(init.body).filename || ""; } catch (e) {}
       }
       if (fn) {
-        const autoOn = localStorage.getItem("cfs_auto_map_modal") !== "0";
-        const active = typeof window.__isCfsNexusActive !== "function" || await window.__isCfsNexusActive();
-        if (autoOn && active && typeof window.openMapAndPrintModal === "function") {
+        if (typeof window.openMapAndPrintModal === "function" && await window.__cfsShouldOpenMap(fn)) {
           window.openMapAndPrintModal(fn, false);
           return new Response(JSON.stringify({ result: "ok" }), { status: 200, headers: { "Content-Type": "application/json" } });
         }
@@ -2390,8 +2399,12 @@ if (!window.__cfsHttpStartInterceptor) {
       if (!fn && String(this.__cfsUrl || "").indexOf("/printer/print/start") !== -1 && typeof body === "string") {
         try { fn = JSON.parse(body).filename || ""; } catch (e) {}
       }
-      if (fn && localStorage.getItem("cfs_auto_map_modal") !== "0" && typeof window.openMapAndPrintModal === "function") {
-        window.openMapAndPrintModal(fn, false);
+      if (fn && typeof window.openMapAndPrintModal === "function") {
+        const xhr = this;
+        window.__cfsShouldOpenMap(fn).then((yes) => {
+          if (yes) window.openMapAndPrintModal(fn, false);
+          else origXhrSend.call(xhr, body);
+        });
         return;
       }
     } catch (e) {}
