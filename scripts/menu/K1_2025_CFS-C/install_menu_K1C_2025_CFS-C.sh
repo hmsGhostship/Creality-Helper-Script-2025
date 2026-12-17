@@ -48,6 +48,7 @@ function install_menu_ui_k1_2025_cfs_c() {
   menu_option '18' 'Install' 'Useful Macros'
   menu_option '19' 'Install' 'Git Backup'
   menu_option '20' 'Install' 'CFS-C Material Database Editor (port 8088)'
+  menu_option '21' 'Install' 'CFS-C CAN Buffer-Cutter Timeout Stabilizer'
 # menu_option '22' 'Install' 'placeholder entry'
   hr
   subtitle '•REMOTE ACCESS:'
@@ -323,6 +324,12 @@ function install_menu_k1_2025_cfs_c() {
           error_msg "CFS-C Material Database Editor is already installed!"
         else
           run "install_cfs_material_editor" "install_menu_ui_k1_2025_cfs_c"
+        fi;;
+      21)
+        if [ -f "${KLIPPER_EXTRAS_FOLDER}/can_cutter_stabilizer.py" ]; then
+          error_msg "CFS-C CAN Buffer-Cutter Timeout Stabilizer is already installed!"
+        else
+          run "install_can_cutter_stabilizer" "install_menu_ui_k1_2025_cfs_c"
         fi;;
       22)
         clear

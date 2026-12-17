@@ -41,6 +41,7 @@ function remove_menu_ui_k1_2025_cfs_c() {
   menu_option '18' 'Remove' 'Useful Macros'
   menu_option '19' 'Remove' 'Git Backup'
   menu_option '20' 'Remove' 'CFS-C Material Database Editor (port 8088)'
+  menu_option '21' 'Remove' 'CFS-C CAN Buffer-Cutter Timeout Stabilizer'
 # menu_option '22' 'Remove' 'placeholder entry'
 
   hr
@@ -277,6 +278,12 @@ function remove_menu_k1_2025_cfs_c() {
           error_msg "CFS-C Material Database Editor is not installed!"
         else
           run "remove_cfs_material_editor" "remove_menu_ui_k1_2025_cfs_c"
+        fi;;
+      21)
+        if [ ! -f "${KLIPPER_EXTRAS_FOLDER}/can_cutter_stabilizer.py" ]; then
+          error_msg "CFS-C CAN Buffer-Cutter Timeout Stabilizer is not installed!"
+        else
+          run "remove_can_cutter_stabilizer" "remove_menu_ui_k1_2025_cfs_c"
         fi;;
       22)
         clear
