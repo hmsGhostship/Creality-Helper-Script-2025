@@ -1374,15 +1374,20 @@ class Handler(BaseHTTPRequestHandler):
                     if match:
                         pid = match["base"]["id"]
                         idx = items.index(match)
-                        items[idx] = build_entry(tpl, pid, brand, full_name, mtype, t_noz, t_ini, t_bed, mvol, dens, dry_t, 6)
-                        updated += 1
+                        new_entry = build_entry(tpl, pid, brand, full_name, mtype, t_noz, t_ini, t_bed, mvol, dens, dry_t, 6)
+                        if new_entry != match:
+                            items[idx] = new_entry
+                            updated += 1
+                            changed_ids.append(str(pid))
                     else:
                         pid = _next_custom_id(mtype, items)
                         items.append(build_entry(tpl, pid, brand, full_name, mtype, t_noz, t_ini, t_bed, mvol, dens, dry_t, 6))
                         added += 1
-                save_db(data)
+                        changed_ids.append(str(pid))
+                if changed_ids:
+                    save_db(data)
+                    mark_pending(tuple(changed_ids))
                 cust_ids = [str(i.get("base", {}).get("id", "")) for i in items if _is_custom_id(i.get("base", {}).get("id", ""))]
-                mark_pending(tuple(cust_ids))
                 sm_res = None
                 if load_settings().get("spoolman_mode") in ("autopush", "autosync") and spoolman_online_status().get("online"):
                     try:
