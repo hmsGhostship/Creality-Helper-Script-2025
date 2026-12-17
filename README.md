@@ -55,3 +55,17 @@ Detailed configuration guides, G-code templates, and feature manuals have been o
 - **Spoolman Auto-Location & Pre-Print Weight Guard:** Syncs spool location (`CFS-C 1A`–`1D` ↔ `Regal`), verifies remaining weight against G-Code usage (`+ 5 g` buffer), and fixes `; filament: N` tool mapping in **Map & Print**.
 - **Print-Safe `nexusp` Reload:** Reloads `CS56nexusp_service` automatically after profile edits when idle or queues it safely until the active print finishes.
 * **Complete Menu Reference (`docs/MENU_REFERENCE.md`):** Full option-by-option guide covering Install, Remove, Customize, Tools, Backup & Restore, and Information menus (see [docs/MENU_REFERENCE.md](docs/MENU_REFERENCE.md)).
+
+---
+
+## Recent Updates & Fixes
+
+* **Selective Module Update Manager (Menu 8):** Auto-scans installed addons against the repository, supports updating all pending modules at once (`a`), and preserves personal user configurations (`user_config.cfg`, `material_database.json`, `camera-settings.cfg`).
+* **CFS-C Panel & Map & Print Improvements:** Fixes the every-other-print auto-open skip, persists the *Only on Mismatch* setting, enforces active mapping locks, and locks only slots holding an RFID spool.
+* **External Spool Holder Support (with & without FLY-LLL Plus):** Enables external spool selection without requiring the FLY-LLL Plus sensor, syncs material data reliably to Klipper/`nexusp`, and enforces shared CFS-C print guards.
+* **Material Database Editor (OrcaSlicer Sync):** Marks only actually modified or newly added custom filaments as restart-pending instead of flagging all custom entries.
+
+## Credits & Acknowledgments
+
+* Based on the original **Creality Helper Script** by **Cyril Guislain (Guilouz)** and **codebrained**.
+* Special thanks to **[ben5763](https://github.com)** for upstream bugfixes and improvements to the CFS-C panel, external spool holder handling, and module updater.
