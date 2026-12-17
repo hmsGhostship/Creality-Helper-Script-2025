@@ -391,7 +391,7 @@ scan_installed_vs_repo() {
   is_module_installed "extended_gcode_params" && check_diff_file "extended_gcode_params" "$EXTENDED_GCODE_PARAMS_URL" "$EXTENDED_GCODE_PARAMS_FILE"
   is_module_installed "fans_control_macros" && check_diff_file "fans_control_macros" "$FAN_CONTROLS_URL" "$FAN_CONTROLS_FILE"
   is_module_installed "m600_support" && check_diff_file "m600_support" "$M600_SUPPORT_URL" "$M600_SUPPORT_FILE"
-  is_module_installed "camera_settings_control" && check_diff_file "camera_settings_control" "$CAMERA_SETTINGS_K1_2025_URL" "$CAMERA_SETTINGS_FILE"
+  # User-preserved config file: is_module_installed "camera_settings_control" && check_diff_file "camera_settings_control" "$CAMERA_SETTINGS_K1_2025_URL" "$CAMERA_SETTINGS_FILE"
   is_module_installed "gcode_shell_command" && check_diff_file "gcode_shell_command" "$KLIPPER_SHELL_URL" "$KLIPPER_SHELL_FILE"
 
   echo "$found"
@@ -438,6 +438,9 @@ function update_modules_menu() {
     hr
     inner_line
     hr
+    if [ "$idx" -gt 0 ]; then
+      bottom_menu_option 'a' 'Update ALL pending modules' "${green}"
+    fi
     bottom_menu_option 'r' 'Re-scan installed files vs. repo' "${cyan}"
     bottom_menu_option 'b' 'Back to [Main Menu]' "${yellow}"
     bottom_menu_option 'q' 'Exit' "${darkred}"
@@ -445,8 +448,30 @@ function update_modules_menu() {
     version_line "$(get_script_version)"
     bottom_line
 
-    read -p " ${white}Select module number to update (or r/b/q): ${yellow}" mod_opt
+    read -p " ${white}Select module number to update (or a/r/b/q): ${yellow}" mod_opt
     case "${mod_opt}" in
+      A|a)
+        if [ "$idx" -eq 0 ]; then
+          error_msg "No pending module updates available!"
+          continue
+        fi
+        echo -e "\n ${cyan}Updating all ${idx} pending module(s)...${white}"
+        OLD_IFS="$IFS"
+        IFS='
+'
+        for line in $menu_map; do
+          [ -z "$line" ] && continue
+          m_id=$(echo "$line" | cut -d: -f2)
+          m_nm=$(echo "$line" | cut -d: -f3-)
+          echo -e "\n ${yellow}>>> Updating: ${m_nm}${white}"
+          install_single_module_update "$m_id"
+        done
+        IFS="$OLD_IFS"
+        scan_installed_vs_repo >/dev/null 2>&1 || true
+        ok_msg "All pending modules updated!"
+        sleep 1
+        continue
+        ;;
       R|r)
         echo -e "\n ${cyan}Scanning installed module files against repository...${white}"
         found_cnt=$(scan_installed_vs_repo)
