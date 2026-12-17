@@ -1324,6 +1324,33 @@
     grid.appendChild(nameField);
     grid.appendChild(createField("Min Temp", tempMinInput));
     grid.appendChild(createField("Max Temp", tempMaxInput));
+    var remInfo = computeSlotRemaining(slot);
+    if (remInfo) {
+      const remBox = document.createElement("div");
+      remBox.style.cssText = "display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);";
+      const bar = document.createElement("div");
+      bar.style.cssText = "flex:1;height:10px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;";
+      const fill = document.createElement("div");
+      fill.style.cssText = "height:100%;border-radius:999px;width:" + remInfo.pct + "%;background:" + (remInfo.pct <= 15 ? "#ff6b6b" : normalizeColor(slot.color)) + ";";
+      bar.appendChild(fill);
+      const lbl = document.createElement("span");
+      lbl.style.cssText = "font-size:13px;font-weight:600;color:#e2e8f0;white-space:nowrap;";
+      var pfx = remInfo.source ? (remInfo.source + " · ") : (remInfo.hasRfid ? "RFID · " : "");
+      lbl.textContent = pfx + remInfo.pct + "%" + (remInfo.grams != null ? " (" + (remInfo.source === "SM" ? "" : "~") + remInfo.grams + "g)" : "");
+      remBox.appendChild(bar);
+      remBox.appendChild(lbl);
+      const remField = createField("Remaining", remBox);
+      remField.classList.add("wide");
+      grid.appendChild(remField);
+    } else if (slot && slot.present) {
+      const noRemBox = document.createElement("div");
+      noRemBox.style.cssText = "width:100%;padding:9px 12px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);font-size:12px;color:#94a3b8;";
+      var isDe = (window.__k1cI18n && __k1cI18n.getLang && __k1cI18n.getLang() === "de") || (document.documentElement.lang || "").toLowerCase().indexOf("de") === 0;
+      noRemBox.textContent = isDe ? "Manuelle Spule (keine Gewichtsdaten)" : "Manual spool (no weight data)";
+      const remField = createField("Remaining", noRemBox);
+      remField.classList.add("wide");
+      grid.appendChild(remField);
+    }
     body.appendChild(grid);
     card.appendChild(body);
 
