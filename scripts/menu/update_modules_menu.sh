@@ -356,8 +356,14 @@ scan_installed_vs_repo() {
 
   if is_module_installed "cfs_mainsail"; then
     check_diff_file "cfs_mainsail" "$CFS_WEB_UI_SOURCE_PY" "${KLIPPY_EXTRAS}/cfs_material_db.py"
-    [ -f "${MAINSAIL_FOLDER}/k1c-cfs-panel.js" ] && check_diff_file "cfs_mainsail" "$CFS_WEB_UI_JS" "${MAINSAIL_FOLDER}/k1c-cfs-panel.js"
-    [ -f "${FLUIDD_FOLDER}/k1c-cfs-panel.js" ] && check_diff_file "cfs_mainsail" "$CFS_WEB_UI_JS" "${FLUIDD_FOLDER}/k1c-cfs-panel.js"
+    # Compare every file apply_cfs_to_frontend installs, not only the panel:
+    # a change limited to the Map & Print dialog or the translations was missed.
+    for web_dir in "$MAINSAIL_FOLDER" "$FLUIDD_FOLDER"; do
+      [ -f "${web_dir}/k1c-cfs-panel.js" ] || continue
+      for web_js in k1c-cfs-panel.js k1c-cfs-i18n.js k1c-cfs-map.js; do
+        check_diff_file "cfs_mainsail" "$(dirname "$CFS_WEB_UI_JS")/${web_js}" "${web_dir}/${web_js}"
+      done
+    done
   fi
 
   if is_module_installed "lll_nexusp_guard"; then
