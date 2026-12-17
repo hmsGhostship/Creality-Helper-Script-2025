@@ -675,7 +675,7 @@
             "G1 E-85 F600",
             "G92 E0",
             "M104 S0",
-            "RESPOND MSG=\"Spool Holder: Retracted from extruder! Press Retract once on FLY-LLL Plus to unload Bowden.\""
+            "RESPOND MSG=\"Spool Holder: Retracted from extruder!\""
           ].join("\n");
           await runKlipperCommand(gcode);
         }
