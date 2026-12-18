@@ -127,6 +127,10 @@ function install_moonraker_nginx(){
             esac
           done
         fi
+        if [ -d "/usr/data/cfs-material-editor" ] && type configure_material_db_nginx >/dev/null 2>&1; then
+          echo -e "Info: Restoring Nginx /material-db/ proxy for Material Database Editor..."
+          configure_material_db_nginx
+        fi
         echo -e "Info: Starting Nginx service..."
         start_nginx
         echo -e "Info: Starting Moonraker service..."
