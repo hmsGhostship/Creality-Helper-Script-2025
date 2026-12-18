@@ -220,17 +220,29 @@
 
   let DB_PRESETS_BY_TYPE = null;
   let DB_ALLOW_CF = false;
+  let DB_ALLOW_GLOW = false;
+  let DB_ALLOW_SOFT = false;
   let DB_EDITOR_AVAILABLE = false;
+
+  function isMaterialAllowedForSlot(materialType, isHolder) {
+    if (isHolder) return true;
+    const t = String(materialType || "").trim().toUpperCase();
+    if (!DB_ALLOW_CF && (/-(CF|GF)\b|CARBON|GLASS/.test(t))) return false;
+    if (!DB_ALLOW_GLOW && t.indexOf("GLOW") !== -1) return false;
+    if (!DB_ALLOW_SOFT && (t.indexOf("TPU 85A") !== -1 || t.indexOf("TPU85A") !== -1 || /\bTPE\b/.test(t))) return false;
+    return true;
+  }
   window.__k1c_reload_mat_db = function loadLiveMaterialDb() {
     var url = "http://" + window.location.hostname + ":8088/api/materials";
     fetch(url).then(function (r) { return r.json(); }).then(function (data) {
       if (!data || !data.ok || !Array.isArray(data.items)) return;
       DB_ALLOW_CF = !!(data.settings && data.settings.allow_cf);
+      DB_ALLOW_GLOW = !!(data.settings && data.settings.allow_glow);
+      DB_ALLOW_SOFT = !!(data.settings && data.settings.allow_soft);
       var grouped = {};
       data.items.forEach(function (it) {
         var t = String(it.type || "").trim().toUpperCase();
         if (!t) return;
-        if (!DB_ALLOW_CF && (t.indexOf("-CF") !== -1 || t.indexOf("-GF") !== -1)) return;
         if (!grouped[t]) grouped[t] = [];
         var noz = parseInt(it.nozzle_temp, 10) || 215;
         grouped[t].push({
@@ -751,6 +763,10 @@
           },
         },
       };
+      if (!slot.is_holder && !isMaterialAllowedForSlot(normalizedType, false)) {
+        window.alert(normalizedType + " ist in den Material-Editor-Settings nicht für das CFS-C freigegeben (nur externer Spulenhalter).");
+        return;
+      }
       if (slot.is_holder) {
         try {
           window.localStorage.setItem("k1c_cfs_holder_cache", JSON.stringify({
@@ -1212,7 +1228,7 @@
     body.appendChild(colorWrap);
 
     const select = document.createElement("select");
-    MATERIAL_TYPES.filter(function (m) { return DB_ALLOW_CF || (m.indexOf("-CF") === -1 && m.indexOf("-GF") === -1); }).forEach(function (material) {
+    MATERIAL_TYPES.filter(function (m) { return isMaterialAllowedForSlot(m, !!slot.is_holder); }).forEach(function (material) {
       const option = document.createElement("option");
       option.value = material;
       option.textContent = material;
