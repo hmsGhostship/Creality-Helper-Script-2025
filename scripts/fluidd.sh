@@ -164,6 +164,10 @@ function remove_fluidd(){
           sed -i '/^\[update_manager fluidd\]/,/^\s*$/ s/^\(\s*\)\([^#]\)/#\1\2/' "$MOONRAKER_CFG"
         fi
         
+        if type is_k1c_webrtc_cam_active >/dev/null 2>&1 && is_k1c_webrtc_cam_active; then
+          apply_k1c_webrtc_cam_frontend "fluidd"
+        fi
+
         # Services restart sequence (Klipper first!)
         restart_all_services_correctly
 

@@ -110,6 +110,23 @@ function install_moonraker_nginx(){
         chown -R root:root .
         #git stash; git checkout master; git pull
         install_helper_shims
+        if [ "$model" = "K1_2025" ] || [ "$model" = "K1_2025_CFS-C" ]; then
+          local cam_yn
+          while true; do
+            read -p "${white} Do you want to display the built-in ${green}K1C WebRTC camera${white} in Fluidd/Mainsail? (${yellow}y${white}/${yellow}n${white}): ${yellow}" cam_yn
+            case "${cam_yn}" in
+              Y|y)
+                echo -e "${white}"
+                configure_k1c_webrtc_cam
+                break;;
+              N|n)
+                echo -e "${white}"
+                break;;
+              *)
+                error_msg "Please select a correct choice!";;
+            esac
+          done
+        fi
         echo -e "Info: Starting Nginx service..."
         start_nginx
         echo -e "Info: Starting Moonraker service..."

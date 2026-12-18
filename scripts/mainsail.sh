@@ -98,6 +98,10 @@ EOF
           grep -q "mainsail_wide_popup.js" "/usr/data/mainsail/index.html" || sed -i 's|</body>|<script src="mainsail_wide_popup.js"></script></body>|' "/usr/data/mainsail/index.html"
         fi
 
+        if type is_k1c_webrtc_cam_active >/dev/null 2>&1 && is_k1c_webrtc_cam_active; then
+          apply_k1c_webrtc_cam_frontend "mainsail"
+        fi
+
         echo -e "Info: Restarting Nginx web server..."
         restart_nginx
         

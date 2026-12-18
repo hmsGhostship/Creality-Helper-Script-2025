@@ -149,6 +149,9 @@ function enable_camera_settings(){
           g_mode="$(get_go2rtc_mode_k1_2025)"
           if [ -f "$BUILTIN_CAMERA_FILE" ] || [ -f "$BUILTIN_CAMERA_LEGACY_FILE" ]; then
             configure_builtin_camera_k1_2025
+          elif type configure_k1c_webrtc_cam >/dev/null 2>&1; then
+            configure_k1c_webrtc_cam
+            restart_nginx
           fi
           if [ -f "$USB_CAMERA_FILE" ] || [ -f "$USB_CAMERA_LEGACY_FILE" ]; then
             configure_usb_camera_k1_2025
@@ -197,6 +200,7 @@ function disable_camera_settings(){
         if [ "$model" = "K1_2025" ] || [ "$model" = "K1_2025_CFS-C" ]; then
           if grep -q "^\[webcam chassis\]\|^\[webcam usb\]" "$MOONRAKER_CFG"; then
             echo -e "Info: Disabling camera settings in moonraker.conf file..."
+            type disable_k1c_webrtc_cam >/dev/null 2>&1 && disable_k1c_webrtc_cam
             sed -i '/^\[webcam chassis\]/,/^$/d' "$MOONRAKER_CFG"
             sed -i '/^\[webcam usb\]/,/^$/d' "$MOONRAKER_CFG"
           else
