@@ -14,8 +14,7 @@ function can_cutter_stabilizer_message() {
 
 function apply_can_cutter_stabilizer_files() {
   mkdir -p "$KLIPPER_EXTRAS_FOLDER"
-  cp -f "${HS_FILES}/can-cutter-stabilizer/can_cutter_stabilizer.py" "${KLIPPER_EXTRAS_FOLDER}/can_cutter_stabilizer.py"
-  chmod 644 "${KLIPPER_EXTRAS_FOLDER}/can_cutter_stabilizer.py"
+  ln -sf "${HS_FILES}/can-cutter-stabilizer/can_cutter_stabilizer.py" "${KLIPPER_EXTRAS_FOLDER}/can_cutter_stabilizer.py"
   if [ -f "$PRINTER_CFG" ] && ! grep -q "^\[can_cutter_stabilizer\]" "$PRINTER_CFG"; then
     python3 - << 'PY'
 p = "/usr/data/printer_data/config/printer.cfg"
