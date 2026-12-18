@@ -911,7 +911,7 @@ def save_db(data):
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
-    sync_all_targets(data)
+    threading.Thread(target=sync_all_targets, args=(data,), daemon=True).start()
 
 def build_entry(tpl, pid, brand, name, mtype, t_nozzle, t_init, t_bed, mvol, dens=1.24, dry_t=55, dry_h=6):
     entry = copy.deepcopy(tpl)
