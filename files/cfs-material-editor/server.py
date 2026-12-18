@@ -1336,7 +1336,7 @@ class Handler(BaseHTTPRequestHandler):
                 allow_cf = bool(body.get("allow_cf", False)) and bool(cfg_s.get("allow_cf", False))
                 allow_glow = bool(body.get("allow_glow", False)) and bool(cfg_s.get("allow_glow", False))
                 allow_soft = bool(body.get("allow_soft", False)) and bool(cfg_s.get("allow_soft", False))
-                added, updated, skipped_cf = 0, 0, []
+                added, updated, skipped_cf, changed_ids = 0, 0, [], []
                 def val(d, k, default):
                     v = d.get(k, default)
                     return next(iter(v)) if isinstance(v, list) and v else (v if v not in (None, "") else default)
