@@ -889,9 +889,21 @@ def save_settings(cfg):
     threading.Thread(target=lambda: (_sync_spoolman_nav(data), sync_all_targets(load_db())), daemon=True).start()
     return data
 
+_DB_MEM_CACHE = {"sig": None, "data": None}
 def load_db():
+    try:
+        st = os.stat(DB_PATH)
+        sig = (st.st_mtime_ns, st.st_size)
+        if _DB_MEM_CACHE["sig"] == sig and _DB_MEM_CACHE["data"] is not None:
+            return copy.deepcopy(_DB_MEM_CACHE["data"])
+    except Exception:
+        sig = None
     with open(DB_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)
+        d = json.load(f)
+    if sig is not None:
+        _DB_MEM_CACHE["sig"] = sig
+        _DB_MEM_CACHE["data"] = copy.deepcopy(d)
+    return d
 
 def save_db(data):
     ensure_backup()
