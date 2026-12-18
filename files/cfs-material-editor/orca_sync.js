@@ -2,9 +2,9 @@ let ORCA_CANDIDATES = [];
 function _orcaPick(d, k, defVal){ const v = d ? d[k] : undefined; if(Array.isArray(v)) return v.length ? v[0] : defVal; return (v !== undefined && v !== null && v !== '') ? v : defVal; }
 function _checkCfsAllowed(probe){
   const u = String(probe || '').toUpperCase();
-  if((u.includes('-CF') || u.includes('-GF')) && !SETTINGS.allow_cf) return 'Blocked (CF/GF disabled in Settings)';
-  if(u.includes('GLOW') && !SETTINGS.allow_glow) return 'Blocked (PLA Glow disabled in Settings)';
-  if((u.includes('TPU 85A') || u.includes('TPU85A') || /\bTPE\b/.test(u)) && !SETTINGS.allow_soft) return 'Blocked (Soft TPU/TPE disabled in Settings)';
+  if((u.includes('-CF') || u.includes('-GF')) && !SETTINGS.allow_cf) return 'External only (CF/GF disabled in CFS-C)';
+  if(u.includes('GLOW') && !SETTINGS.allow_glow) return 'External only (Glow disabled in CFS-C)';
+  if((u.includes('TPU 85A') || u.includes('TPU85A') || /\bTPE\b/.test(u)) && !SETTINGS.allow_soft) return 'External only (TPU/TPE disabled in CFS-C)';
   return '';
 }
 async function openOrcaPreviewFromFiles(fileArr){
@@ -30,7 +30,7 @@ async function openOrcaPreviewFromFiles(fileArr){
   if(!ORCA_CANDIDATES.length){ alert('No valid OrcaSlicer filament profiles found.'); return; }
   const pHint = (SETTINGS.orca_path && SETTINGS.orca_path.trim()) ? SETTINGS.orca_path.trim() : '%APPDATA%\\OrcaSlicer\\user';
   document.getElementById('orcaImpHint').innerHTML = `Found <b>${ORCA_CANDIDATES.length}</b> profile(s) &middot; Default folder: <code>${pHint}</code>`;
-  document.getElementById('orcaImpList').innerHTML = ORCA_CANDIDATES.map((c, idx) => `<label style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#111827;padding:8px 10px;border-radius:6px;border:1px solid #374151;cursor:${c.blockedReason?'not-allowed':'pointer'};${c.blockedReason?'opacity:.55;':''}"><span style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="orcaImpCb" data-idx="${idx}" ${c.blockedReason?'disabled':'checked'}> <b>${c.brand}</b> ${c.fullName} <span style="color:#9ca3af;font-size:12px">(${c.mtype} &middot; ${c.noz}&deg;C / ${c.bed}&deg;C)</span></span>${c.blockedReason?`<span style="background:#7f1d1d;color:#fca5a5;padding:2px 7px;border-radius:999px;font-size:11px">${c.blockedReason}</span>`:(c.exists?`<span style="background:#1e3a8a;color:#93c5fd;padding:2px 7px;border-radius:999px;font-size:11px">UPDATE</span>`:`<span style="background:#14532d;color:#86efac;padding:2px 7px;border-radius:999px;font-size:11px">NEW</span>`)}</label>`).join('');
+  document.getElementById('orcaImpList').innerHTML = ORCA_CANDIDATES.map((c, idx) => `<label style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#111827;padding:8px 10px;border-radius:6px;border:1px solid #374151;cursor:pointer;"><span style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="orcaImpCb" data-idx="${idx}" checked> <b>${c.brand}</b> ${c.fullName} <span style="color:#9ca3af;font-size:12px">(${c.mtype} &middot; ${c.noz}&deg;C / ${c.bed}&deg;C)</span></span>${c.blockedReason?`<span style="background:#422006;color:#fbbf24;border:1px solid #b45309;padding:2px 7px;border-radius:999px;font-size:11px">${c.blockedReason}</span>`:(c.exists?`<span style="background:#1e3a8a;color:#93c5fd;padding:2px 7px;border-radius:999px;font-size:11px">UPDATE</span>`:`<span style="background:#14532d;color:#86efac;padding:2px 7px;border-radius:999px;font-size:11px">NEW</span>`)}</label>`).join('');
   document.getElementById('orcaImpModal').classList.add('open');
 }
 function toggleOrcaImpAll(v){ document.querySelectorAll('.orcaImpCb:not(:disabled)').forEach(cb => cb.checked = v); }
@@ -318,7 +318,7 @@ function _renderOrcaDiffFromEntries(entries, tsLabel) {
   sumEl.innerHTML =
     `<span style="background:#78350f;color:#fde68a;padding:3px 9px;border-radius:999px">${_tr('Differences')}: <b>${nDiff}</b></span>` +
     `<span style="background:#1e3a8a;color:#93c5fd;padding:3px 9px;border-radius:999px">${_tr('Only in Orca')}: <b>${nNew}</b></span>` +
-    `<span style="background:#7f1d1d;color:#fca5a5;padding:3px 9px;border-radius:999px">${_tr('Only on K1C')}: <b>${nMissing}</b></span>` +
+    `<span style="background:#422006;color:#fbbf24;border:1px solid #b45309;padding:3px 9px;border-radius:999px">${_tr('Only on K1C')}: <b>${nMissing}</b></span>` +
     `<span style="background:#14532d;color:#86efac;padding:3px 9px;border-radius:999px">${_tr('In Sync')}: <b>${nOk}</b></span>`;
   if (!ORCA_DIFF_ROWS.length) {
     listEl.innerHTML = '<div style="color:#9ca3af;padding:10px">Keine Benutzer-Filamentprofile im ausgewaehlten Ordner gefunden.</div>';
@@ -332,7 +332,7 @@ function _renderOrcaDiffFromEntries(entries, tsLabel) {
     const title = r.o ? `<b>${r.o.brand}</b> ${r.o.fullName} <span style="color:#9ca3af">(${r.o.mtype})</span>` : `<b>${r.k.brand}</b> ${r.k.name} <span style="color:#9ca3af">(${r.k.type} &middot; ID ${r.k.id})</span>`;
     const badge = r.status === 'diff' ? '<span style="background:#78350f;color:#fde68a;padding:2px 7px;border-radius:999px;font-size:11px">DIFF</span>'
       : r.status === 'new' ? '<span style="background:#1e3a8a;color:#93c5fd;padding:2px 7px;border-radius:999px;font-size:11px">ORCA ONLY</span>'
-      : r.status === 'k1only' ? '<span style="background:#7f1d1d;color:#fca5a5;padding:2px 7px;border-radius:999px;font-size:11px">K1C ONLY</span>'
+      : r.status === 'k1only' ? '<span style="background:#422006;color:#fbbf24;border:1px solid #b45309;padding:2px 7px;border-radius:999px;font-size:11px">K1C ONLY</span>'
       : '<span style="background:#14532d;color:#86efac;padding:2px 7px;border-radius:999px;font-size:11px">OK</span>';
     const sub = r.diffs.length ? `<div style="font-size:11.5px;color:#fbbf24;margin-top:2px">${r.diffs.join(' &middot; ')}</div>` : '';
     const cb = canSync ? `<input type="checkbox" class="orcaDiffCb" data-idx="${idx}" checked>` : `<span style="width:14px;display:inline-block"></span>`;
