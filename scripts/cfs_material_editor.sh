@@ -13,6 +13,51 @@ function cfs_material_editor_message(){
   bottom_line
 }
 
+function configure_material_db_nginx() {
+  local nginx_cfg="/usr/data/nginx/nginx/nginx.conf"
+  [ ! -f "$nginx_cfg" ] && return 0
+  python3 - "$nginx_cfg" << 'EOF'
+import sys
+p = sys.argv[1]
+with open(p, "r", encoding="utf-8") as f:
+    txt = f.read()
+
+if "location /material-db/" not in txt:
+    block = """        location /material-db/ {
+            proxy_pass http://localhost:8088/;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+
+"""
+    if "        location /cfs-gate/ {" in txt:
+        txt = txt.replace("        location /cfs-gate/ {", block + "        location /cfs-gate/ {")
+    elif "        location /webcam/ {" in txt:
+        txt = txt.replace("        location /webcam/ {", block + "        location /webcam/ {")
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(txt)
+EOF
+  type restart_nginx >/dev/null 2>&1 && restart_nginx || /usr/apps/etc/init.d/S50nginx restart >/dev/null 2>&1 || true
+}
+
+function remove_material_db_nginx() {
+  local nginx_cfg="/usr/data/nginx/nginx/nginx.conf"
+  [ ! -f "$nginx_cfg" ] && return 0
+  python3 - "$nginx_cfg" << 'EOF'
+import re, sys
+p = sys.argv[1]
+with open(p, "r", encoding="utf-8") as f:
+    txt = f.read()
+txt = re.sub(r"
+?\s*location /material-db/ \{[^}]*\}
+?", "
+", txt)
+with open(p, "w", encoding="utf-8") as f:
+    f.write(txt)
+EOF
+  type restart_nginx >/dev/null 2>&1 && restart_nginx || /usr/apps/etc/init.d/S50nginx restart >/dev/null 2>&1 || true
+}
+
 function install_cfs_material_editor(){
   cfs_material_editor_message
   local yn
@@ -81,12 +126,12 @@ if os.path.isfile(db_path):
     for k, v in rows:
         data = json.loads(v.decode() if isinstance(v, bytes) else v)
         if data.get("name") == "Material DB":
-            data["stream_url"] = f"http://{ip}:8088"
+            data["stream_url"] = "/material-db/"
             con.execute("UPDATE namespace_store SET value=? WHERE namespace=\"webcams\" AND key=?", (json.dumps(data).encode(), k))
             updated = True
     if not updated:
         uid = str(uuid.uuid4())
-        entry = {"name": "Material DB", "location": "printer", "service": "iframe", "target_fps": 15, "target_fps_idle": 5, "stream_url": f"http://{ip}:8088", "snapshot_url": "", "flip_horizontal": False, "flip_vertical": False, "rotation": 0, "source": "database", "extra_data": {}, "uid": uid}
+        entry = {"name": "Material DB", "location": "printer", "service": "iframe", "target_fps": 15, "target_fps_idle": 5, "stream_url": "/material-db/", "snapshot_url": "", "flip_horizontal": False, "flip_vertical": False, "rotation": 0, "source": "database", "extra_data": {}, "uid": uid}
         con.execute("INSERT INTO namespace_store (namespace, key, value) VALUES (\"webcams\", ?, ?)", (uid, json.dumps(entry).encode()))
     con.commit()
     con.close()
@@ -142,6 +187,7 @@ JS
           chown -R creality:creality /usr/data/printer_data/config/.theme 2>/dev/null || true
         fi
 
+        configure_material_db_nginx
         "$CFS_MAT_EDITOR_SVC" restart >/dev/null 2>&1 || true
         sleep 1
         ok_msg "CFS-C Material Database Editor installed! Open http://$(ip -4 addr show 2>/dev/null | awk '/inet / && $2 !~ /^127\./ {sub(/\/.*/, "", $2); print $2; exit}'):8088"
@@ -211,6 +257,8 @@ if os.path.isfile(db_path):
     except Exception:
         pass
 ' 2>/dev/null || true
+
+        remove_material_db_nginx
 
         ok_msg "CFS-C Material Database Editor removed!"
         return;;
