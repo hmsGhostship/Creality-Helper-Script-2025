@@ -1287,14 +1287,19 @@ class Handler(BaseHTTPRequestHandler):
                     items.append(entry)
                 save_db(data)
                 mark_pending((pid,))
-                sm_res = None
                 cfg_s = load_settings()
-                if cfg_s.get("spoolman_mode") in ("autopush", "autosync") and spoolman_online_status().get("online"):
-                    try:
-                        sm_res = full_sync_spoolman() if cfg_s.get("spoolman_mode") == "autosync" else sync_to_spoolman([pid])
-                    except Exception as _sme:
-                        sm_res = {"error": str(_sme)}
-                self._send_json(200, {"ok": True, "id": pid, "spoolman": sm_res})
+                if cfg_s.get("spoolman_mode") in ("autopush", "autosync"):
+                    def _bg_sm_save(_mode=cfg_s.get("spoolman_mode"), _pid=pid):
+                        try:
+                            if spoolman_online_status().get("online"):
+                                if _mode == "autosync":
+                                    full_sync_spoolman()
+                                else:
+                                    sync_to_spoolman([_pid])
+                        except Exception:
+                            pass
+                    threading.Thread(target=_bg_sm_save, daemon=True).start()
+                self._send_json(200, {"ok": True, "id": pid, "spoolman": {"queued": True}})
             elif p == "/api/delete":
                 pid = str(body.get("id", "")).strip()
                 if not (_is_custom_id(pid)):
