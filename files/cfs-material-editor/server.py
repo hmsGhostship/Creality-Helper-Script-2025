@@ -905,7 +905,7 @@ def save_db(data):
     fd, tmp_path = tempfile.mkstemp(prefix=".matdb_", suffix=".tmp", dir=os.path.dirname(DB_PATH))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+            json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
         os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, DB_PATH)
     finally:
@@ -929,6 +929,8 @@ def build_entry(tpl, pid, brand, name, mtype, t_nozzle, t_init, t_bed, mvol, den
     return entry
 
 class Handler(BaseHTTPRequestHandler):
+    def address_string(self):
+        return self.client_address[0]
     def log_message(self, fmt, *args): pass
 
     def _send_json(self, code, payload):
