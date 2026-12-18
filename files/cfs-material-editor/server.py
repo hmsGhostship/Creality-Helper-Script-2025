@@ -1474,6 +1474,21 @@ def ensure_moonraker_spoolman(cfg=None):
 def _auto_match_spool_for_slot(sl, spools):
     if not spools:
         return None
+    raw_rfid = str(sl.get("rfid") or "").strip().upper()
+    sl_sn = raw_rfid[28:34] if len(raw_rfid) >= 34 else ""
+    sl_res = raw_rfid[34:40] if len(raw_rfid) >= 40 else ""
+    # 0a. Selbst geschriebener Tag mit direkter Spoolman-Signatur (534D00)
+    if sl_res == "534D00" and sl_sn.isdigit():
+        sm_sid = int(sl_sn)
+        if any(sp.get("id") == sm_sid for sp in spools):
+            return sm_sid
+    # 0b. Original-Creality-Tag: Eindeutige Zuordnung ueber Tag-Seriennummer in Spoolman lot_nr
+    if sl_sn and sl_sn != "000000" and sl_res != "534D00":
+        for sp in spools:
+            lot = str(sp.get("lot_nr") or "").strip().upper()
+            com = str(sp.get("comment") or "").upper()
+            if lot == sl_sn or f"SN:{sl_sn}" in com or f"SERIAL:{sl_sn}" in com:
+                return sp.get("id")
     sl_id = str(sl.get("id") or sl.get("material_id") or "").strip()
     sl_type = _re.sub(r"[^A-Z0-9]", "", str(sl.get("type") or "").upper())
     sl_brand = str(sl.get("brand") or sl.get("vender") or "").strip().lower()
@@ -1519,7 +1534,7 @@ def _auto_match_spool_for_slot(sl, spools):
             near = []
             for sp in cands:
                 b = _rgb(sp.get("_hex") or "")
-                if b and abs(a[0]-b[0])<=35 and abs(a[1]-b[1])<=35 and abs(a[2]-b[2])<=35:
+                if b and abs(a[0]-b[0])<=22 and abs(a[1]-b[1])<=22 and abs(a[2]-b[2])<=22:
                     near.append(sp)
             if near:
                 return _pick_best(near)
