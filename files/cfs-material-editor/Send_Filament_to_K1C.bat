@@ -14,13 +14,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$customPath = '%ORCA_PATH%'.Trim();" ^
   "$base = if ($customPath) { [Environment]::ExpandEnvironmentVariables($customPath) } else { Join-Path $env:APPDATA 'OrcaSlicer\user' };" ^
   "$files = Get-ChildItem -Path $base -Filter '*.json' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Directory.Name -eq 'filament' -or $customPath } | Sort-Object Name;" ^
-  "if (-not $allowCf) { $files = $files | Where-Object { $_.BaseName -notmatch '(-CF|-GF)' } }" ^
-  "if (-not $allowGlow) { $files = $files | Where-Object { $_.BaseName -notmatch 'Glow' } }" ^
-  "if (-not $allowSoft) { $files = $files | Where-Object { $_.BaseName -notmatch '(TPU\s*85A|\bTPE\b)' } }" ^
+  "$extTag = { param($n) if (((-not $allowCf) -and ($n -match '(-CF|-GF)')) -or ((-not $allowGlow) -and ($n -match 'Glow')) -or ((-not $allowSoft) -and ($n -match '(TPU\s*85A|\bTPE\b)'))) { ' [External only]' } else { '' } };" ^
   "if (-not $files) { Write-Host ('No eligible OrcaSlicer filament JSON files found in: ' + $base) -ForegroundColor Red; exit 1 }" ^
   "Write-Host '=== Your OrcaSlicer Filaments ===' -ForegroundColor Cyan;" ^
   "Write-Host ' [q] Exit' -ForegroundColor DarkGray;" ^
-  "for ($i=0; $i -lt $files.Count; $i++) { Write-Host (' [{0}] {1}' -f ($i+1), $files[$i].BaseName) }" ^
+  "for ($i=0; $i -lt $files.Count; $i++) { $t = & $extTag $files[$i].BaseName; Write-Host (' [{0}] {1}{2}' -f ($i+1), $files[$i].BaseName, $t) -ForegroundColor $(if($t){'Yellow'}else{'White'}) }" ^
   "$sel = Read-Host '`nEnter number(s) to send (e.g. 1 or 1,3) or q to exit';" ^
   "if ($sel.Trim() -match '^[qQ]$') { exit 2 }" ^
   "$chosen = @();" ^
