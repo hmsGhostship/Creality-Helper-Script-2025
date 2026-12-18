@@ -911,7 +911,7 @@ def save_db(data):
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
-    threading.Thread(target=sync_all_targets, args=(data,), daemon=True).start()
+    threading.Timer(0.8, sync_all_targets, args=(data,)).start()
 
 def build_entry(tpl, pid, brand, name, mtype, t_nozzle, t_init, t_bed, mvol, dens=1.24, dry_t=55, dry_h=6):
     entry = copy.deepcopy(tpl)
@@ -1291,16 +1291,13 @@ class Handler(BaseHTTPRequestHandler):
                 mark_pending((pid,))
                 cfg_s = load_settings()
                 if cfg_s.get("spoolman_mode") in ("autopush", "autosync"):
-                    def _bg_sm_save(_mode=cfg_s.get("spoolman_mode"), _pid=pid):
+                    def _bg_sm_save(_pid=pid):
                         try:
                             if spoolman_online_status().get("online"):
-                                if _mode == "autosync":
-                                    full_sync_spoolman()
-                                else:
-                                    sync_to_spoolman([_pid])
+                                sync_to_spoolman([_pid])
                         except Exception:
                             pass
-                    threading.Thread(target=_bg_sm_save, daemon=True).start()
+                    threading.Timer(1.5, _bg_sm_save).start()
                 self._send_json(200, {"ok": True, "id": pid, "spoolman": {"queued": True}})
             elif p == "/api/delete":
                 pid = str(body.get("id", "")).strip()
