@@ -71,10 +71,21 @@ if not ip: exit(0)
 navi_path = "/usr/data/printer_data/config/.theme/navi.json"
 if os.path.isdir("/usr/data/mainsail"):
     os.makedirs(os.path.dirname(navi_path), exist_ok=True)
+    vm_file = "/usr/data/k1c-db-bridge/vm_host"
+    target_host = open(vm_file).read().strip() if os.path.isfile(vm_file) else ""
+    if not target_host:
+        target_host = ip
+    target_url = target_host if target_host.startswith("http") else f"http://{target_host}:8088"
     items = json.load(open(navi_path)) if os.path.isfile(navi_path) else []
-    if not any(it.get("title") == "Material DB" for it in items):
-        items.append({"title": "Material DB", "href": f"http://{ip}:8088", "target": "_blank", "icon": "M12,3C7.58,3 4,4.79 4,7C4,9.21 7.58,11 12,11C16.42,11 20,9.21 20,7C20,4.79 16.42,3 12,3M4,9V12C4,14.21 7.58,16 12,16C16.42,16 20,14.21 20,12V9C20,11.21 16.42,13 12,13C7.58,13 4,11.21 4,9M4,14V17C4,19.21 7.58,21 12,21C16.42,21 20,19.21 20,17V14C20,16.21 16.42,18 12,18C7.58,18 4,16.21 4,14Z"})
-    json.dump(items, open(navi_path, "w"), indent=2)
+    found = False
+    for it in items:
+        if it.get("title") == "Material DB":
+            it["href"] = target_url
+            found = True
+    if not found:
+        items.append({"title": "Material DB", "href": target_url, "target": "_blank", "icon": "M12,3C7.58,3 4,4.79 4,7C4,9.21 7.58,11 12,11C16.42,11 20,9.21 20,7C20,4.79 16.42,3 12,3M4,9V12C4,14.21 7.58,16 12,16C16.42,16 20,14.21 20,12V9C20,11.21 16.42,13 12,13C7.58,13 4,11.21 4,9M4,14V17C4,19.21 7.58,21 12,21C16.42,21 20,19.21 20,17V14C20,16.21 16.42,18 12,18C7.58,18 4,16.21 4,14Z"})
+    with open(navi_path, "w") as nf:
+        json.dump(items, nf, indent=2)
 db_path = "/usr/data/printer_data/database/moonraker-sql.db"
 if os.path.isfile(db_path):
     con = sqlite3.connect(db_path)
