@@ -36,7 +36,7 @@ MODS
 
 is_module_installed() {
   case "$1" in
-    cfs_material_editor) [ -d "$CFS_MAT_EDITOR_DEST_FOLDER" ] || [ -f "$CFS_MAT_EDITOR_SVC" ] || [ -d "/usr/data/k1c-db-bridge" ] ;;
+    cfs_material_editor) [ -d "$CFS_MAT_EDITOR_DEST_FOLDER" ] || [ -f "$CFS_MAT_EDITOR_SVC" ] ;;
     cfs_mainsail) [ -f "${HS_CONFIG_FOLDER}/.cfs_addon_mainsail" ] || [ -f "${HS_CONFIG_FOLDER}/.cfs_addon_fluidd" ] || [ -f "${MAINSAIL_FOLDER}/k1c-cfs-panel.js" ] || [ -f "${FLUIDD_FOLDER}/k1c-cfs-panel.js" ] ;;
     cfs_filament_guard) [ -f "${KLIPPER_EXTRAS_FOLDER}/cfs_filament_guard.py" ] || grep -q "cfs_filament_guard" "$PRINTER_CFG" 2>/dev/null ;;
     lll_nexusp_guard) [ -f "${HS_CONFIG_FOLDER}/.lll_nexusp_guard_enabled" ] || grep -q "cfs_lll_safety.cfg" "$PRINTER_CFG" 2>/dev/null ;;
@@ -179,12 +179,6 @@ install_single_module_update() {
 
   case "$mod" in
     cfs_material_editor)
-      if [ -d "/usr/data/k1c-db-bridge" ]; then
-        cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER/bridge.py" "/usr/data/k1c-db-bridge/bridge.py"
-        chmod 755 "/usr/data/k1c-db-bridge/bridge.py"
-        [ -x "/usr/apps/etc/init.d/S99k1c_db_bridge" ] && "/usr/apps/etc/init.d/S99k1c_db_bridge" restart >/dev/null 2>&1 || true
-        return 0
-      fi
       mkdir -p "$CFS_MAT_EDITOR_DEST_FOLDER"
       cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER/server.py" "$CFS_MAT_EDITOR_DEST_FOLDER/server.py"
       cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER/index.html" "$CFS_MAT_EDITOR_DEST_FOLDER/index.html"
@@ -376,13 +370,9 @@ scan_installed_vs_repo() {
   }
 
   if is_module_installed "cfs_material_editor"; then
-    if [ -d "/usr/data/k1c-db-bridge" ]; then
-      check_diff_file "cfs_material_editor" "$CFS_MAT_EDITOR_SOURCE_FOLDER/bridge.py" "/usr/data/k1c-db-bridge/bridge.py"
-    else
     check_diff_file "cfs_material_editor" "$CFS_MAT_EDITOR_SOURCE_FOLDER/server.py" "$CFS_MAT_EDITOR_DEST_FOLDER/server.py"
     check_diff_file "cfs_material_editor" "$CFS_MAT_EDITOR_SOURCE_FOLDER/index.html" "$CFS_MAT_EDITOR_DEST_FOLDER/index.html"
     check_diff_file "cfs_material_editor" "$CFS_MAT_EDITOR_SOURCE_FOLDER/i18n.js" "$CFS_MAT_EDITOR_DEST_FOLDER/i18n.js"
-    fi
   fi
 
   if is_module_installed "cfs_mainsail"; then
