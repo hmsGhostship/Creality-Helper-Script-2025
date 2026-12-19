@@ -1071,6 +1071,14 @@
     return !!bi && (Number(bi.editable) === 0 || !!String(bi.vender || "").trim()) && Number(bi.total_len || 0) > 0;
   }
 
+  function getSmIdForSlot(slot) {
+    if (!slot) return 0;
+    if (Number(slot.spool_id) > 0) return Number(slot.spool_id);
+    var sc = String(slot.slot || "").toUpperCase();
+    var sm = (window.__k1cSmSlots || []).find(function (x) { return String(x.slot || "").toUpperCase() === sc; });
+    var sid = sm ? Number(sm.resolved_id || sm.spool_id || sm.id || 0) : 0;
+    return sid > 0 ? sid : 0;
+  }
   function computeSlotRemaining(slot) {
     if (!slot || !slot.present) return null;
     var bi = boxInfoForSlot(slot);
@@ -1088,7 +1096,7 @@
         var estTotalGrams = Math.round(totalMeters * 2.98);
         var grams = estTotalGrams > 0 ? Math.max(0, Math.round(estTotalGrams * (pct / 100.0))) : null;
         var remMeters = totalMeters > 0 ? Math.round(totalMeters * (pct / 100.0)) : null;
-        return { pct: pct, grams: grams, meters: remMeters, totalMeters: Math.round(totalMeters), hasRfid: true, source: "RFID" };
+        var rSid = getSmIdForSlot(slot); return { pct: pct, grams: grams, meters: remMeters, totalMeters: Math.round(totalMeters), hasRfid: true, source: "RFID" };
       }
     }
 
@@ -1100,7 +1108,7 @@
       var initG = Number(smSlot.initial_weight || 1000);
       if (initG <= 0) initG = 1000;
       var smPct = Math.max(0, Math.min(100, Math.round((remG / initG) * 100)));
-      return { pct: smPct, grams: remG, meters: null, totalMeters: null, hasRfid: false, source: "SM" };
+      var mSid = getSmIdForSlot(slot); return { pct: smPct, grams: remG, meters: null, totalMeters: null, hasRfid: false, source: "SM" };
     }
     if (slot && slot.is_holder && Number(slot.remaining_weight) > 0) {
       var hRemG = Math.max(0, Math.round(Number(slot.remaining_weight)));
@@ -1194,7 +1202,7 @@
     head.className = "k1c-cfs-modal-head";
     const title = document.createElement("div");
     title.className = "k1c-cfs-modal-title";
-    title.textContent = rfidReadOnly ? (slot.slot + " · RFID (Nur Ansicht)") : (slot.slot + " " + (window.__k1cI18n ? __k1cI18n.t("edit_material") : "Edit Material"));
+    var tSid = getSmIdForSlot(slot); var smTag = tSid ? (" · SM #" + tSid) : ""; title.textContent = (rfidReadOnly ? (slot.slot + " · RFID (Nur Ansicht)") : (slot.slot + " " + (window.__k1cI18n ? __k1cI18n.t("edit_material") : "Edit Material"))) + smTag;
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "k1c-cfs-cancel-btn";
@@ -1975,7 +1983,20 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       const type = document.createElement("span");
       type.className = "k1c-cfs-type";
       type.textContent = slot.is_holder ? (slot.type && slot.type !== "Empty" ? String(slot.type) : (window.__k1cI18n ? __k1cI18n.t("empty") : "Empty")) : (slot.present ? String(slot.type || (window.__k1cI18n ? __k1cI18n.t("unknown") : "Unknown")) : (window.__k1cI18n ? __k1cI18n.t("empty") : "Empty"));
-      info.appendChild(channel);
+      var cardSmId = getSmIdForSlot(slot);
+      if (cardSmId > 0) {
+        var chRow = document.createElement("div");
+        chRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;";
+        chRow.appendChild(channel);
+        var smBadge = document.createElement("span");
+        smBadge.textContent = "SM #" + cardSmId;
+        smBadge.title = "Spoolman Spule #" + cardSmId;
+        smBadge.style.cssText = "font-size:10px;font-weight:700;letter-spacing:.3px;padding:1px 7px;border-radius:999px;background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.45);white-space:nowrap;flex-shrink:0;";
+        chRow.appendChild(smBadge);
+        info.appendChild(chRow);
+      } else {
+        info.appendChild(channel);
+      }
       info.appendChild(type);
       var bnLabel = resolveSlotBrandAndName(slot);
       if (bnLabel) {
