@@ -101,6 +101,8 @@ function install_cfs_material_editor(){
         echo -e "${white}"
         [ -x "$K1C_BRIDGE_SVC" ] && "$K1C_BRIDGE_SVC" stop >/dev/null 2>&1 || true
         rm -f "$K1C_BRIDGE_SVC" && rm -rf "$K1C_BRIDGE_DIR"
+        [ -x "$K1C_BRIDGE_SVC" ] && "$K1C_BRIDGE_SVC" stop >/dev/null 2>&1 || true
+        rm -f "$K1C_BRIDGE_SVC" && rm -rf "$K1C_BRIDGE_DIR"
         mkdir -p "$CFS_MAT_EDITOR_DEST_FOLDER"
         for _f in server.py index.html Send_Filament_to_K1C.bat; do cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER/$_f" "$CFS_MAT_EDITOR_DEST_FOLDER/"; done
         for _f in i18n.js orca_sync.js; do cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER/$_f" "$CFS_MAT_EDITOR_DEST_FOLDER/" 2>/dev/null || true; done
