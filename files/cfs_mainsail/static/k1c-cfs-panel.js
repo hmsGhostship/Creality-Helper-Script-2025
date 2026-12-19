@@ -2970,6 +2970,15 @@ if (!window.__cfsHttpStartInterceptor) {
     if (__smBannerBusy) return;
     __smBannerBusy = true;
     try {
+      var sbMat = Array.from(document.querySelectorAll(".v-navigation-drawer a[href], nav a[href]")).find(function(a){
+        return (a.textContent || "").trim().toUpperCase().indexOf("MATERIAL") !== -1 && a.href && a.href.indexOf(":8088") !== -1;
+      });
+      if (sbMat && sbMat.href) {
+        baseUrl = String(sbMat.href).replace(/\/+$/, "");
+        window.__k1cEditorUrl = baseUrl;
+      } else if (window.__k1cEditorUrl) {
+        baseUrl = window.__k1cEditorUrl;
+      }
       var matRes = await fetch(baseUrl + "/api/materials").then(function (r) { return r.json(); });
       var cfg = (matRes && matRes.settings) || {};
       var host = String(cfg.spoolman_host || "").trim();
@@ -2982,16 +2991,6 @@ if (!window.__cfsHttpStartInterceptor) {
         if (banner) banner.style.display = "none";
         syncFluiddSidebarLinks(baseUrl + "/", "", false, "");
         return;
-      }
-
-      var sbMat = Array.from(document.querySelectorAll(".v-navigation-drawer a[href], nav a[href]")).find(function(a){
-        return (a.textContent || "").trim().toUpperCase().indexOf("MATERIAL") !== -1 && a.href && a.href.indexOf(":8088") !== -1;
-      });
-      if (sbMat && sbMat.href) {
-        baseUrl = String(sbMat.href).replace(/\/+$/, "");
-        window.__k1cEditorUrl = baseUrl;
-      } else if (window.__k1cEditorUrl) {
-        baseUrl = window.__k1cEditorUrl;
       }
       var stRes = await fetch(baseUrl + "/api/spoolman_status", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
       window.__k1cSmStatus = { configured: !!(stRes && stRes.ok && stRes.reason !== "not_configured"), online: !!(stRes && stRes.online) };
