@@ -1202,7 +1202,7 @@
     head.className = "k1c-cfs-modal-head";
     const title = document.createElement("div");
     title.className = "k1c-cfs-modal-title";
-    var tSid = getSmIdForSlot(slot); var smTag = tSid ? (" · SM #" + tSid) : ""; title.textContent = (rfidReadOnly ? (slot.slot + " · RFID (Nur Ansicht)") : (slot.slot + " " + (window.__k1cI18n ? __k1cI18n.t("edit_material") : "Edit Material"))) + smTag;
+    title.textContent = rfidReadOnly ? (slot.slot + " · RFID (Nur Ansicht)") : (slot.slot + " " + (window.__k1cI18n ? __k1cI18n.t("edit_material") : "Edit Material"));
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "k1c-cfs-cancel-btn";
@@ -1214,6 +1214,15 @@
 
     const colorWrap = document.createElement("div");
     colorWrap.className = "k1c-cfs-color-wrap";
+    colorWrap.style.position = "relative";
+    var modalSmId = getSmIdForSlot(slot);
+    if (modalSmId > 0) {
+      var mBadge = document.createElement("span");
+      mBadge.textContent = "SM #" + modalSmId;
+      mBadge.title = "Spoolman Spule #" + modalSmId;
+      mBadge.style.cssText = "position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;letter-spacing:.3px;padding:4px 11px;border-radius:999px;background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.45);";
+      colorWrap.appendChild(mBadge);
+    }
     const colorAvatar = document.createElement("div");
     colorAvatar.className = "k1c-cfs-color-avatar";
     colorAvatar.style.backgroundColor = normalizeColor(slot.color);
@@ -1987,11 +1996,12 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       if (cardSmId > 0) {
         var chRow = document.createElement("div");
         chRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;";
+        channel.style.whiteSpace = "nowrap";
         chRow.appendChild(channel);
         var smBadge = document.createElement("span");
         smBadge.textContent = "SM #" + cardSmId;
         smBadge.title = "Spoolman Spule #" + cardSmId;
-        smBadge.style.cssText = "font-size:10px;font-weight:700;letter-spacing:.3px;padding:1px 7px;border-radius:999px;background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.45);white-space:nowrap;flex-shrink:0;";
+        smBadge.style.cssText = "font-size:10px;font-weight:700;letter-spacing:.2px;padding:1px 6px;border-radius:999px;background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.45);white-space:nowrap;flex-shrink:0;line-height:1.3;";
         chRow.appendChild(smBadge);
         info.appendChild(chRow);
       } else {
