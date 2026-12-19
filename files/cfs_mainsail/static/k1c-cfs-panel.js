@@ -2986,10 +2986,27 @@ if (!window.__cfsHttpStartInterceptor) {
       var root = document.querySelector("#k1c-cfs-card, .k1c-cfs-panel, [data-k1c-cfs]") || Array.from(document.querySelectorAll(".v-card")).find(function (c) { return /CFS-C|1A|1B/.test(c.textContent || ""); });
       var banner = document.getElementById("k1c-sm-banner");
 
-      // Nicht eingerichtet -> komplett ausblenden
+      // Auch ohne Spoolman sichtbar lassen, damit "Slots <-> Spulen" immer erreichbar bleibt
       if (!host || !spoolmanUrl) {
-        if (banner) banner.style.display = "none";
         syncFluiddSidebarLinks(baseUrl + "/", "", false, "");
+        if (root) {
+          if (!banner) {
+            banner = document.createElement("div");
+            banner.id = "k1c-sm-banner";
+            banner.style.cssText = "margin:10px 16px 4px;padding:9px 13px;border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:rgba(30,41,59,0.55);border:1px solid rgba(148,163,184,0.35);color:#cbd5e1;";
+            var hdr = root.querySelector("header, .v-card__title");
+            if (hdr && hdr.nextSibling) root.insertBefore(banner, hdr.nextSibling);
+            else root.insertBefore(banner, root.firstChild);
+          }
+          banner.style.display = "flex";
+          var edUrl = (window.__k1cEditorUrl || baseUrl).replace(/\/+$/, "") + "/";
+          var bStyle = "display:inline-flex;align-items:center;text-decoration:none;padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:600;line-height:1.2;white-space:nowrap;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.28);color:inherit;cursor:pointer;";
+          banner.innerHTML = '<div style="font-size:12px;opacity:0.8;">Spoolman nicht eingerichtet</div><div><a href="' + edUrl + '" target="_blank" rel="noopener" style="' + bStyle + '">Slots ↔ Spulen ↗</a></div>';
+          banner.onpointerdown = function (ev) {
+            var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+            if (a && a.href) { ev.stopPropagation(); ev.preventDefault(); window.open(a.href, "_blank", "noopener"); }
+          };
+        }
         return;
       }
       var stRes = await fetch(baseUrl + "/api/spoolman_status", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
