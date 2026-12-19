@@ -213,7 +213,13 @@ function info_menu_ui_k1_2025_cfs_c() {
   info_line "$(check_file_k1_2025 "$MOTOR_SOUND_TARGET_FILE")" 'Motor Sound Support'
   info_line "$(check_file_k1_2025 "$USEFUL_MACROS_FILE")" 'Useful Macros'
   info_line "$(check_file_k1_2025 "$GIT_BACKUP_FILE")" 'Git Backup'
-  info_line "$(check_folder_k1_2025 "$CFS_MAT_EDITOR_DEST_FOLDER")" 'CFS-C Material Database Editor (port 8088)'
+  if [ -d "/usr/data/k1c-db-bridge" ]; then
+    info_line "${green}✓${white}" "CFS-C Material Database Editor (Remote VM: $(cat /usr/data/k1c-db-bridge/vm_host 2>/dev/null || echo 8089))"
+  elif [ -d "$CFS_MAT_EDITOR_DEST_FOLDER" ]; then
+    info_line "${green}✓${white}" 'CFS-C Material Database Editor (Local, port 8088)'
+  else
+    info_line "${red}✗${white}" 'CFS-C Material Database Editor (port 8088)'
+  fi
   info_line "$(check_file_k1_2025 "$HS_CONFIG_FOLDER/cfs_filament_guard.py")" 'CFS-C Pre-Print Filament Guard'
   hr
   subtitle '•TOOLS & CALIBRATION:'
