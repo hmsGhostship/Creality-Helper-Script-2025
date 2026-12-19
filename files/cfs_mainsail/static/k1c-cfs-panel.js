@@ -2840,19 +2840,17 @@ if (!window.__cfsHttpStartInterceptor) {
 // Live Spoolman connection status & offline buffer banner inside Mainsail CFS-C panel
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  var baseUrl = window.__k1cEditorUrl || ("http://" + window.location.hostname + ":8088");
-  if (!window.__k1cEditorUrl) {
-    try {
-      var navArr = await fetch("/server/files/config/.theme/navi.json?t=" + Date.now()).then(function(r){ return r.json(); });
-      if (Array.isArray(navArr)) {
-        var mNav = navArr.find(function(x){ return x && x.title === "Material DB" && x.href; });
-        if (mNav) {
-          baseUrl = String(mNav.href).replace(/\/+$/, "");
-          window.__k1cEditorUrl = baseUrl;
-        }
+  var baseUrl = "http://" + window.location.hostname + ":8088";
+  fetch("/server/files/config/.theme/navi.json?t=" + Date.now()).then(function(r){ return r.json(); }).then(function(arr){
+    if (Array.isArray(arr)) {
+      var m = arr.find(function(x){ return x && x.title === "Material DB" && x.href; });
+      if (m) {
+        baseUrl = String(m.href).replace(/\/+$/, ""); window.__k1cEditorUrl = baseUrl;
+        var b1 = document.getElementById("k1c-fl-btn-matdb");
+        if (b1) b1.href = baseUrl;
       }
-    } catch (e) {}
-  }
+    }
+  }).catch(function(){});
 
   function buildSpoolmanWebUrl(cfg) {
     var rawHost = String((cfg && cfg.spoolman_host) || "").trim();
@@ -3074,14 +3072,6 @@ if (!window.__cfsHttpStartInterceptor) {
           editorBtnHtml +
           spoolmanBtnHtml +
         '</div>';
-      banner.onpointerdown = function (ev) {
-        var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
-        if (a && a.href) {
-          ev.stopPropagation();
-          ev.preventDefault();
-          window.open(a.href, "_blank", "noopener");
-        }
-      };
     } catch (e) {} finally { __smBannerBusy = false; }
   }
   window.__k1cTriggerSmBanner = updateMainsailSpoolmanBanner;
