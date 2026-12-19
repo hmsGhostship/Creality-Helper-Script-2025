@@ -2984,6 +2984,20 @@ if (!window.__cfsHttpStartInterceptor) {
         return;
       }
 
+      if (!window.__k1cEditorUrl) {
+        try {
+          var navArr = await fetch("/server/files/config/.theme/navi.json?t=" + Date.now()).then(function(r){ return r.json(); });
+          if (Array.isArray(navArr)) {
+            var mNav = navArr.find(function(x){ return x && x.title === "Material DB" && x.href; });
+            if (mNav) {
+              baseUrl = String(mNav.href).replace(/\/+$/, "");
+              window.__k1cEditorUrl = baseUrl;
+            }
+          }
+        } catch (e) {}
+      } else {
+        baseUrl = window.__k1cEditorUrl;
+      }
       var stRes = await fetch(baseUrl + "/api/spoolman_status", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
       window.__k1cSmStatus = { configured: !!(stRes && stRes.ok && stRes.reason !== "not_configured"), online: !!(stRes && stRes.online) };
       var slRes = await fetch(baseUrl + "/api/spoolman_slots", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
@@ -3072,6 +3086,14 @@ if (!window.__cfsHttpStartInterceptor) {
           editorBtnHtml +
           spoolmanBtnHtml +
         '</div>';
+      banner.onpointerdown = function (ev) {
+        var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+        if (a && a.href) {
+          ev.stopPropagation();
+          ev.preventDefault();
+          window.open(a.href, "_blank", "noopener");
+        }
+      };
     } catch (e) {} finally { __smBannerBusy = false; }
   }
   window.__k1cTriggerSmBanner = updateMainsailSpoolmanBanner;
