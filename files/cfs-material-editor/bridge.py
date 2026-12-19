@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+import glob, json, os, shutil, sqlite3
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+DB_PATH = "/usr/data/creality/gui/config/material_database.json"
+APP_DB_PATHS = glob.glob("/usr/apps/etc/gui/resource/box/*CFS-C/material_database.json")
+SQL_DBS = ["/usr/data/printer_data/database/nexusp-sql.db", "/usr/data/printer_data/database/moonraker-sql.db"]
+
+class BridgeHandler(BaseHTTPRequestHandler):
+    def address_string(self):
+        return self.client_address[0]
+    def log_message(self, *args):
+        pass
+    def _send(self, code, obj):
+        raw = json.dumps(obj, separators=(",", ":")).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        if self.path == "/box_info":
+            try:
+                con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
+                row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
+                con.close()
+                raw = json.loads(row[0]) if row and row[0] else {}
+                self._send(200, {"ok": True, "box_info": raw})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e), "box_info": {}})
+        elif self.path == "/pull_db":
+            try:
+                with open(DB_PATH, "r", encoding="utf-8") as f:
+                    self._send(200, {"ok": True, "db": json.load(f)})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+        else:
+            self._send(404, {"ok": False})
+
+    def do_POST(self):
+        if self.path == "/sync_targets":
+            try:
+                ln = int(self.headers.get("Content-Length", 0))
+                body = json.loads(self.rfile.read(ln).decode("utf-8"))
+                if "full_db" in body:
+                    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+                    with open(DB_PATH, "w", encoding="utf-8") as f:
+                        json.dump(body["full_db"], f, separators=(",", ":"), ensure_ascii=False)
+                if "cfs_payload" in body:
+                    for ap in APP_DB_PATHS:
+                        if os.path.exists(ap):
+                            if not os.path.exists(ap + ".bak"):
+                                shutil.copy2(ap, ap + ".bak")
+                            with open(ap, "w", encoding="utf-8") as af:
+                                json.dump(body["cfs_payload"], af, ensure_ascii=False, indent=2)
+                if "brand_opts" in body and "mat_ids" in body:
+                    for sdb in SQL_DBS:
+                        if os.path.exists(sdb):
+                            con = sqlite3.connect(sdb, timeout=2.0)
+                            cur = con.cursor()
+                            if cur.execute("SELECT 1 FROM namespace_store WHERE namespace='color_box' LIMIT 1").fetchone():
+                                cur.execute("INSERT OR REPLACE INTO namespace_store (namespace, key, value) VALUES ('color_box', 'brand_options', ?)", (json.dumps(body["brand_opts"], separators=(",", ":")),))
+                                cur.execute("INSERT OR REPLACE INTO namespace_store (namespace, key, value) VALUES ('color_box', 'material_ids', ?)", (json.dumps(body["mat_ids"], separators=(",", ":")),))
+                                con.commit()
+                            con.close()
+                self._send(200, {"ok": True})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+        else:
+            self._send(404, {"ok": False})
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", 8089), BridgeHandler).serve_forever()
