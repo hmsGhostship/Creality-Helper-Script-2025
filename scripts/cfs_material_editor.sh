@@ -65,7 +65,7 @@ function setup_mainsail_matdb_links() {
   [ -z "$DRUCKER_IP" ] && return 0
   export DRUCKER_IP
   "$PY_BIN" -c '
-import os, json, sqlite3, uuid
+import os, json, sqlite3, uuid, urllib.request
 ip = os.environ.get("DRUCKER_IP", "")
 if not ip: exit(0)
 navi_path = "/usr/data/printer_data/config/.theme/navi.json"
@@ -84,6 +84,22 @@ if os.path.isdir("/usr/data/mainsail"):
             found = True
     if not found:
         items.append({"title": "Material DB", "href": target_url, "target": "_blank", "icon": "M12,3C7.58,3 4,4.79 4,7C4,9.21 7.58,11 12,11C16.42,11 20,9.21 20,7C20,4.79 16.42,3 12,3M4,9V12C4,14.21 7.58,16 12,16C16.42,16 20,14.21 20,12V9C20,11.21 16.42,13 12,13C7.58,13 4,11.21 4,9M4,14V17C4,19.21 7.58,21 12,21C16.42,21 20,19.21 20,17V14C20,16.21 16.42,18 12,18C7.58,18 4,16.21 4,14Z"})
+    try:
+        req = urllib.request.urlopen(f"{target_url}/api/materials", timeout=2.0)
+        cfg = json.loads(req.read().decode("utf-8")).get("settings") or {}
+        sm_host = str(cfg.get("spoolman_host", "")).strip()
+        sm_port = str(cfg.get("spoolman_port", "7912")).strip() or "7912"
+        if sm_host:
+            sm_url = sm_host if sm_host.startswith("http") else f"http://{sm_host}:{sm_port}"
+            sm_found = False
+            for it in items:
+                if it.get("title") in ("Spoolman", "Spoolman DB"):
+                    it["href"] = sm_url
+                    sm_found = True
+            if not sm_found:
+                items.append({"title": "Spoolman", "href": sm_url, "target": "_blank", "icon": "M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9Z"})
+    except Exception:
+        pass
     with open(navi_path, "w") as nf:
         json.dump(items, nf, indent=2)
 db_path = "/usr/data/printer_data/database/moonraker-sql.db"
