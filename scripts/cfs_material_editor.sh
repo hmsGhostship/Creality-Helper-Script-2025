@@ -102,8 +102,8 @@ function install_cfs_material_editor(){
         [ -x "$K1C_BRIDGE_SVC" ] && "$K1C_BRIDGE_SVC" stop >/dev/null 2>&1 || true
         rm -f "$K1C_BRIDGE_SVC" && rm -rf "$K1C_BRIDGE_DIR"
         mkdir -p "$CFS_MAT_EDITOR_DEST_FOLDER"
-        cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER"/{server.py,index.html,Send_Filament_to_K1C.bat} "$CFS_MAT_EDITOR_DEST_FOLDER/"
-        cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER"/{i18n.js,orca_sync.js} "$CFS_MAT_EDITOR_DEST_FOLDER/" 2>/dev/null || true
+        for _f in server.py index.html Send_Filament_to_K1C.bat; do cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER/$_f" "$CFS_MAT_EDITOR_DEST_FOLDER/"; done
+        for _f in i18n.js orca_sync.js; do cp -f "$CFS_MAT_EDITOR_SOURCE_FOLDER/$_f" "$CFS_MAT_EDITOR_DEST_FOLDER/" 2>/dev/null || true; done
         chmod 755 "$CFS_MAT_EDITOR_DEST_FOLDER/server.py"
         printf '#!/bin/sh\nPIDFILE="/var/run/cfs_material_editor.pid"\nPY_BIN="/usr/data/moonraker/moonraker-env/bin/python"\n[ -x "$PY_BIN" ] || PY_BIN="$(command -v python3 || command -v python)"\ncase "$1" in\n  start) export MALLOC_ARENA_MAX=2 PYTHONOPTIMIZE=1; start-stop-daemon -S -b -m -p "$PIDFILE" -x "$PY_BIN" -- /usr/data/cfs-material-editor/server.py ;;\n  stop) start-stop-daemon -K -p "$PIDFILE" 2>/dev/null || true; rm -f "$PIDFILE" ;;\n  restart) "$0" stop; "$0" start ;;\nesac\n' > "$CFS_MAT_EDITOR_SVC"
         chmod 755 "$CFS_MAT_EDITOR_SVC"
