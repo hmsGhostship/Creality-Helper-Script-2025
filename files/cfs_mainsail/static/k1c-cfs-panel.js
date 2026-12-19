@@ -2984,18 +2984,13 @@ if (!window.__cfsHttpStartInterceptor) {
         return;
       }
 
-      if (!window.__k1cEditorUrl) {
-        try {
-          var navArr = await fetch("/server/files/config/.theme/navi.json?t=" + Date.now()).then(function(r){ return r.json(); });
-          if (Array.isArray(navArr)) {
-            var mNav = navArr.find(function(x){ return x && x.title === "Material DB" && x.href; });
-            if (mNav) {
-              baseUrl = String(mNav.href).replace(/\/+$/, "");
-              window.__k1cEditorUrl = baseUrl;
-            }
-          }
-        } catch (e) {}
-      } else {
+      var sbMat = Array.from(document.querySelectorAll(".v-navigation-drawer a[href], nav a[href]")).find(function(a){
+        return (a.textContent || "").trim().toUpperCase().indexOf("MATERIAL") !== -1 && a.href && a.href.indexOf(":8088") !== -1;
+      });
+      if (sbMat && sbMat.href) {
+        baseUrl = String(sbMat.href).replace(/\/+$/, "");
+        window.__k1cEditorUrl = baseUrl;
+      } else if (window.__k1cEditorUrl) {
         baseUrl = window.__k1cEditorUrl;
       }
       var stRes = await fetch(baseUrl + "/api/spoolman_status", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
