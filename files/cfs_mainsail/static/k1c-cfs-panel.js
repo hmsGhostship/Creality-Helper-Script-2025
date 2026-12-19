@@ -1982,7 +1982,8 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       const isHolderInactive = !!(slot.is_holder && slot.present && !slot.selected); item.className = "k1c-cfs-item" + ((selectedSlot === slot.slot && !isHolderInactive) ? " active" : "") + (!slot.present ? " empty" : ""); if (isHolderInactive) { item.style.opacity = "0.48"; item.style.filter = "saturate(0.75)"; }
       item.style.setProperty("--spool-color", normalizeColor(slot.color));
       if (slot.present) {
-        item.onclick = function () {
+        item.onpointerdown = function (e) {
+          if (e.target && e.target.closest && e.target.closest("button")) return;
           selectedSlot = slot.slot;
           render(latestSlots, latestConnected);
         };
@@ -2063,8 +2064,9 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       edit.appendChild(createSvgPath(rfidReadOnly
         ? "M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5zM12 17c-2.8 0-5-2.2-5-5s2.2-5 5-5 5 2.2 5 5-2.2 5-5 5zm0-8c-1.7 0-3 1.3-3 3s1.3 3 3 3 3-1.3 3-3-1.3-3-3-3z"
         : "M3 17.2v4.5h4.5l11-11.1-4.5-4.5L3 17.2zm18.7-10.3c.4-.4.4-1 0-1.4l-3.1-3.1c-.4-.4-1-.4-1.4 0l-2.2 2.2 4.5 4.5 2.2-2.2z"));
-      edit.onclick = function (event) {
+      edit.onpointerdown = function (event) {
         event.stopPropagation();
+        event.preventDefault();
         if (!slot.present) return;
         openEditModal(slot);
       };
@@ -2839,6 +2841,16 @@ if (!window.__cfsHttpStartInterceptor) {
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   var baseUrl = "http://" + window.location.hostname + ":8088";
+  fetch("/server/files/config/.theme/navi.json?t=" + Date.now()).then(function(r){ return r.json(); }).then(function(arr){
+    if (Array.isArray(arr)) {
+      var m = arr.find(function(x){ return x && x.title === "Material DB" && x.href; });
+      if (m) {
+        baseUrl = String(m.href).replace(/\/+$/, ""); window.__k1cEditorUrl = baseUrl;
+        var b1 = document.getElementById("k1c-fl-btn-matdb");
+        if (b1) b1.href = baseUrl;
+      }
+    }
+  }).catch(function(){});
 
   function buildSpoolmanWebUrl(cfg) {
     var rawHost = String((cfg && cfg.spoolman_host) || "").trim();
@@ -3046,12 +3058,13 @@ if (!window.__cfsHttpStartInterceptor) {
           '<div style="font-size:11px;opacity:0.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + statusSub + '</div>' +
         '</div>';
 
-      // 2. Rechter Bereich: Zwei getrennte Buttons
-      var btnBase = "padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:600;line-height:1.2;white-space:nowrap;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.28);color:inherit;transition:background .15s,opacity .15s;";
-      var editorBtnHtml = '<button type="button" id="k1c-sm-btn-editor" style="' + btnBase + 'cursor:pointer;">' + smT.slots + '</button>';
+      // 2. Rechter Bereich: Zwei echte Links (reagieren sofort beim ersten Klick)
+      var resolvedEdUrl = (window.__k1cEditorUrl || baseUrl).replace(/\/+$/, "") + "/";
+      var btnBase = "display:inline-flex;align-items:center;text-decoration:none;padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:600;line-height:1.2;white-space:nowrap;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.28);color:inherit;transition:background .15s,opacity .15s;";
+      var editorBtnHtml = '<a id="k1c-sm-btn-editor" href="' + resolvedEdUrl + '" target="_blank" rel="noopener" title="' + resolvedEdUrl + '" style="' + btnBase + 'cursor:pointer;">' + smT.slots + '</a>';
       var spoolmanBtnHtml = isOnline
-        ? '<button type="button" id="k1c-sm-btn-web" title="' + spoolmanUrl + '" style="' + btnBase + 'cursor:pointer;">' + smT.openSm + '</button>'
-        : '<button type="button" id="k1c-sm-btn-web" disabled title="' + smT.offlineHint + '" style="' + btnBase + 'opacity:0.4;cursor:not-allowed;pointer-events:none;">' + smT.openSm + '</button>';
+        ? '<a id="k1c-sm-btn-web" href="' + spoolmanUrl + '" target="_blank" rel="noopener" title="' + spoolmanUrl + '" style="' + btnBase + 'cursor:pointer;">' + smT.openSm + '</a>'
+        : '<span id="k1c-sm-btn-web" title="' + smT.offlineHint + '" style="' + btnBase + 'opacity:0.4;cursor:not-allowed;pointer-events:none;">' + smT.openSm + '</span>';
 
       banner.innerHTML =
         statusHtml +
@@ -3059,21 +3072,6 @@ if (!window.__cfsHttpStartInterceptor) {
           editorBtnHtml +
           spoolmanBtnHtml +
         '</div>';
-
-      var edBtn = banner.querySelector("#k1c-sm-btn-editor");
-      if (edBtn) {
-        edBtn.onclick = function (e) {
-          e.stopPropagation();
-          window.open(baseUrl + "/", "_blank");
-        };
-      }
-      var webBtn = banner.querySelector("#k1c-sm-btn-web");
-      if (webBtn && isOnline) {
-        webBtn.onclick = function (e) {
-          e.stopPropagation();
-          window.open(spoolmanUrl, "_blank");
-        };
-      }
     } catch (e) {} finally { __smBannerBusy = false; }
   }
   window.__k1cTriggerSmBanner = updateMainsailSpoolmanBanner;
