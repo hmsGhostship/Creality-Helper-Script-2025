@@ -2973,7 +2973,7 @@ if (!window.__cfsHttpStartInterceptor) {
       }
 
       var stRes = await fetch(baseUrl + "/api/spoolman_status", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
-      window.__k1cSmStatus = { configured: !!(stRes && stRes.configured), online: !!(stRes && stRes.online) };
+      window.__k1cSmStatus = { configured: !!(stRes && stRes.ok && stRes.reason !== "not_configured"), online: !!(stRes && stRes.online) };
       var slRes = await fetch(baseUrl + "/api/spoolman_slots", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
       window.__k1cSmSlots = (slRes && Array.isArray(slRes.slots)) ? slRes.slots : [];
       if (typeof render === "function" && latestSlots.length) render(latestSlots, latestConnected);
