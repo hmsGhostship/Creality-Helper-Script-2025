@@ -148,6 +148,32 @@ function install_cfs_material_editor(){
   done
 }
 
+function remove_mainsail_matdb_links() {
+  local PY_BIN="/usr/data/moonraker/moonraker-env/bin/python"
+  [ -x "$PY_BIN" ] || PY_BIN="$(command -v python3 || command -v python)"
+  "$PY_BIN" -c '
+import os, json, sqlite3
+navi_path = "/usr/data/printer_data/config/.theme/navi.json"
+if os.path.isfile(navi_path):
+    items = json.load(open(navi_path))
+    items = [it for it in items if it.get("title") not in ("Material DB", "Spoolman", "Spoolman DB")]
+    with open(navi_path, "w") as nf:
+        json.dump(items, nf, indent=2)
+db_path = "/usr/data/printer_data/database/moonraker-sql.db"
+if os.path.isfile(db_path):
+    con = sqlite3.connect(db_path)
+    rows = con.execute("SELECT key, value FROM namespace_store WHERE namespace=\"webcams\"").fetchall()
+    for k, v in rows:
+        try:
+            if json.loads(v.decode() if isinstance(v, bytes) else v).get("name") == "Material DB":
+                con.execute("DELETE FROM namespace_store WHERE namespace=\"webcams\" AND key=?", (k,))
+        except Exception:
+            pass
+    con.commit()
+    con.close()
+' 2>/dev/null || true
+}
+
 function remove_cfs_material_editor(){
   cfs_material_editor_message
   local yn
@@ -161,6 +187,7 @@ function remove_cfs_material_editor(){
         [ -x "$K1C_BRIDGE_SVC" ] && "$K1C_BRIDGE_SVC" stop >/dev/null 2>&1 || true
         rm -f "$K1C_BRIDGE_SVC" && rm -rf "$K1C_BRIDGE_DIR"
         remove_material_db_nginx
+        remove_mainsail_matdb_links
         ok_msg "CFS-C Material Database Editor / DB-Bridge removed!"
         return;;
       N|n) error_msg "Deletion canceled!"; return;;
