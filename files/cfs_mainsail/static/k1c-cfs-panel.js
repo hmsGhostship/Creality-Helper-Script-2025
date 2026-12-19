@@ -1071,6 +1071,15 @@
     return !!bi && (Number(bi.editable) === 0 || !!String(bi.vender || "").trim()) && Number(bi.total_len || 0) > 0;
   }
 
+  function getSmBadgeInfo(slot) {
+    var sid = getSmIdForSlot(slot);
+    if (sid > 0) return { text: "SM #" + sid, title: "Spoolman Spule #" + sid, offline: false };
+    var st = window.__k1cSmStatus;
+    if (st && st.configured && !st.online && slot && slot.present) {
+      return { text: "SM offline", title: "Spoolman ist konfiguriert, aber aktuell nicht erreichbar", offline: true };
+    }
+    return null;
+  }
   function getSmIdForSlot(slot) {
     if (!slot) return 0;
     if (Number(slot.spool_id) > 0) return Number(slot.spool_id);
@@ -1215,12 +1224,14 @@
     const colorWrap = document.createElement("div");
     colorWrap.className = "k1c-cfs-color-wrap";
     colorWrap.style.position = "relative";
-    var modalSmId = getSmIdForSlot(slot);
-    if (modalSmId > 0) {
+    var modalBadge = getSmBadgeInfo(slot);
+    if (modalBadge) {
       var mBadge = document.createElement("span");
-      mBadge.textContent = "SM #" + modalSmId;
-      mBadge.title = "Spoolman Spule #" + modalSmId;
-      mBadge.style.cssText = "position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;letter-spacing:.3px;padding:4px 11px;border-radius:999px;background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.45);";
+      mBadge.textContent = modalBadge.text;
+      mBadge.title = modalBadge.title;
+      mBadge.style.cssText = modalBadge.offline
+        ? "position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;letter-spacing:.3px;padding:4px 11px;border-radius:999px;background:rgba(245,158,11,.18);color:#fbbf24;border:1px solid rgba(251,191,36,.45);"
+        : "position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;letter-spacing:.3px;padding:4px 11px;border-radius:999px;background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.45);";
       colorWrap.appendChild(mBadge);
     }
     const colorAvatar = document.createElement("div");
@@ -1992,16 +2003,18 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       const type = document.createElement("span");
       type.className = "k1c-cfs-type";
       type.textContent = slot.is_holder ? (slot.type && slot.type !== "Empty" ? String(slot.type) : (window.__k1cI18n ? __k1cI18n.t("empty") : "Empty")) : (slot.present ? String(slot.type || (window.__k1cI18n ? __k1cI18n.t("unknown") : "Unknown")) : (window.__k1cI18n ? __k1cI18n.t("empty") : "Empty"));
-      var cardSmId = getSmIdForSlot(slot);
-      if (cardSmId > 0) {
+      var cardBadge = getSmBadgeInfo(slot);
+      if (cardBadge) {
         var chRow = document.createElement("div");
         chRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;";
         channel.style.whiteSpace = "nowrap";
         chRow.appendChild(channel);
         var smBadge = document.createElement("span");
-        smBadge.textContent = "SM #" + cardSmId;
-        smBadge.title = "Spoolman Spule #" + cardSmId;
-        smBadge.style.cssText = "font-size:10px;font-weight:700;letter-spacing:.2px;padding:1px 6px;border-radius:999px;background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.45);white-space:nowrap;flex-shrink:0;line-height:1.3;";
+        smBadge.textContent = cardBadge.text;
+        smBadge.title = cardBadge.title;
+        smBadge.style.cssText = cardBadge.offline
+          ? "font-size:10px;font-weight:700;letter-spacing:.2px;padding:1px 6px;border-radius:999px;background:rgba(245,158,11,.18);color:#fbbf24;border:1px solid rgba(251,191,36,.45);white-space:nowrap;flex-shrink:0;line-height:1.3;"
+          : "font-size:10px;font-weight:700;letter-spacing:.2px;padding:1px 6px;border-radius:999px;background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.45);white-space:nowrap;flex-shrink:0;line-height:1.3;";
         chRow.appendChild(smBadge);
         info.appendChild(chRow);
       } else {
@@ -2960,6 +2973,7 @@ if (!window.__cfsHttpStartInterceptor) {
       }
 
       var stRes = await fetch(baseUrl + "/api/spoolman_status", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
+      window.__k1cSmStatus = { configured: !!(stRes && stRes.configured), online: !!(stRes && stRes.online) };
       var slRes = await fetch(baseUrl + "/api/spoolman_slots", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
       window.__k1cSmSlots = (slRes && Array.isArray(slRes.slots)) ? slRes.slots : [];
       if (typeof render === "function" && latestSlots.length) render(latestSlots, latestConnected);
