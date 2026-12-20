@@ -1,3 +1,4 @@
+import subprocess, urllib.request
 #!/usr/bin/env python3
 import glob, json, os, shutil, sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,6 +36,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     self._send(200, {"ok": True, "db": json.load(f)})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
+        elif self.path == "/restart_nexusp":
+            try:
+                r = urllib.request.urlopen("http://127.0.0", timeout=1.5)
+                st = json.loads(r.read().decode("utf-8")).get("result", {}).get("status", {}).get("print_stats", {}).get("state", "")
+                if st in ("printing", "paused"):
+                    self._send(409, {"ok": False, "error": "Printer is busy"})
+                    return
+            except Exception:
+                pass
+            scripts = sorted(glob.glob("/usr/apps/etc/init.d/*nexusp*"))
+            if not scripts:
+                self._send(404, {"ok": False, "error": "nexusp init script not found"})
+                return
+            subprocess.Popen(["sh", "-c", f"sleep 0.3 && {scripts[0]} restart >/dev/null 2>&1"])
+            self._send(200, {"ok": True, "script": scripts[0]})
         else:
             self._send(404, {"ok": False})
 
