@@ -74,3 +74,18 @@ To uninstall, run **`2) Remove Menu` -> `20) Remove CFS-C Material Database Edit
 1. **Create or edit filament profiles in the Material Editor (`:8088`) first** (automatic Creality material IDs `04301+` / `05301+` / `07301+`).
 2. **Push to Spoolman (`Select & Push` or `AutoPush`):** Creates/updates the filament in Spoolman with exact vendor, name, subtype (`PLA+`, `ABS+`, `-CF`), temperatures, and `Creality DB ID:` comment—then in Spoolman simply create the individual physical spools (color, weight, location).
 3. **Export to OrcaSlicer (`Get_Orca_Filaments.bat`):** Syncs the `.json` presets into OrcaSlicer so slicer `filament_id` and temperatures always match the CFS-C database.
+
+## 📂 Two-Way Diff Pills & Direct Network Share Sync (Zero-Click Workflow)
+
+### 1. Live Comparison & Dual-Direction Pills (`→ Printer` / `← Orca`)
+- Click **Compare with OrcaSlicer (Diff)...** in the top bar (or simply open the page when Network Share mode is active—differences are checked automatically on page load).
+- Each profile with differences displays two independent direction toggles on the left:
+  - **`→ Printer`**: Syncs OrcaSlicer values into the K1C / CFS-C database.
+  - **`← Orca`**: Writes editor/printer values back to OrcaSlicer (directly to the mounted network share in Network mode, or downloads `Get_Orca_Filaments.bat` in Local mode).
+- Opening a profile's detail view lets you mix directions per parameter (for example, Nozzle Temperature `→ Printer` and Bed Temperature `← Orca`); both pills light up on the row and **Sync Selected** executes both directions in a single click.
+
+### 2. Setting Up Direct Network Share Sync (No Browser Downloads / No `.bat` Loop)
+You can switch between **Local Mode** and **Network Share Mode** anytime under **⚙ Settings -> OrcaSlicer Sync Mode**:
+- **With Proxmox Klipper Companion VM (Recommended):** Use the **📂 OrcaSlicer Netzlaufwerk-Sync (SMB / NAS)** card on the Companion Dashboard (`http://<VM-IP>:8080`) to either mount an existing NAS/OpenMediaVault share (`//<NAS-IP>/<Share>`) or create a built-in Samba share on the VM (`\\<VM-IP>\orca_filaments`).
+- **Directly on the K1C (Zero-RAM NFS Mount):** When choosing **1) Local** in `helper.sh -> Install Menu -> 20) Install CFS-C Material Database Editor`, answer **y** to *"Mount NAS / OpenMediaVault via NFS for zero-RAM network sync?"*. The installer creates `/usr/apps/etc/init.d/S98orca_nfs` (`0 MB` extra RAM overhead) and configures `settings.json` automatically.
+- **One-Click Windows Setup (`Link_Orca_Network_Share.bat`):** Close OrcaSlicer, click **⬇ Windows-Linker (Link_Orca_Network_Share.bat)** inside **⚙ Settings** (or the Companion Dashboard), and run it on your Windows PC. It automatically locates your active `%APPDATA%\OrcaSlicer\user\<UUID>\filament` folder, migrates existing profiles to the network share, and creates a directory symlink (`mklink /D`). *(Restart OrcaSlicer after pushing `← Orca` updates so it reloads the updated `.json` files.)*
