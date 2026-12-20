@@ -137,6 +137,26 @@ function install_cfs_material_editor(){
         printf '#!/bin/sh\nPIDFILE="/var/run/cfs_material_editor.pid"\nPY_BIN="/usr/data/moonraker/moonraker-env/bin/python"\n[ -x "$PY_BIN" ] || PY_BIN="$(command -v python3 || command -v python)"\ncase "$1" in\n  start) export MALLOC_ARENA_MAX=2 PYTHONOPTIMIZE=1; start-stop-daemon -S -b -m -p "$PIDFILE" -x "$PY_BIN" -- /usr/data/cfs-material-editor/server.py ;;\n  stop) start-stop-daemon -K -p "$PIDFILE" 2>/dev/null || true; rm -f "$PIDFILE" ;;\n  restart) "$0" stop; "$0" start ;;\nesac\n' > "$CFS_MAT_EDITOR_SVC"
         chmod 755 "$CFS_MAT_EDITOR_SVC"
         setup_mainsail_matdb_links && configure_material_db_nginx
+        read -p "Optional: Mount NAS / OpenMediaVault via NFS for zero-RAM network sync? [y/N]: " use_nfs
+        case "$use_nfs" in
+          Y|y)
+            read -p "  NAS IP address (e.g. 192.168.178.40): " nfs_ip
+            read -p "  NFS export path (e.g. /export/Media): " nfs_exp
+            read -p "  Subfolder for OrcaSlicer filaments [OrcaSlicer_Filaments]: " nfs_sub
+            [ -z "$nfs_sub" ] && nfs_sub="OrcaSlicer_Filaments"
+            read -p "  Windows UNC path [\\\\${nfs_ip}\\Media\\${nfs_sub}]: " win_unc
+            [ -z "$win_unc" ] && win_unc="\\\\${nfs_ip}\\Media\\${nfs_sub}"
+            if [ -n "$nfs_ip" ] && [ -n "$nfs_exp" ]; then
+              mkdir -p /usr/data/orca_share
+              printf '#!/bin/sh\ncase "$1" in\n  start) mkdir -p /usr/data/orca_share; mount -t nfs -o nolock,soft,timeo=30 %s:%s /usr/data/orca_share 2>/dev/null || true ;;\n  stop) umount -l /usr/data/orca_share 2>/dev/null || true ;;\n  restart) "$0" stop; "$0" start ;;\nesac\n' "$nfs_ip" "$nfs_exp" > /usr/apps/etc/init.d/S98orca_nfs
+              chmod 755 /usr/apps/etc/init.d/S98orca_nfs
+              /usr/apps/etc/init.d/S98orca_nfs start
+              mkdir -p "/usr/data/orca_share/${nfs_sub}"
+              python3 -c "import json,os; p='/usr/data/cfs-material-editor/settings.json'; d=json.load(open(p)) if os.path.exists(p) else {}; d.update({'orca_sync_mode':'network','orca_net_dir':'/usr/data/orca_share/${nfs_sub}','orca_win_unc':r'${win_unc}'}); json.dump(d,open(p,'w'),indent=2)"
+              ok_msg "NFS share mounted at /usr/data/orca_share/${nfs_sub} (0 MB RAM overhead)!"
+            fi
+            ;;
+        esac
         "$CFS_MAT_EDITOR_SVC" restart >/dev/null 2>&1 || true
         ok_msg "CFS-C Material Database Editor (Local) installed!"
         return;;

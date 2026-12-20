@@ -121,7 +121,7 @@ document.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagati
     qRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#111827;border:1px solid #374151;border-radius:8px;padding:7px 12px;margin:8px 0;';
     qRow.innerHTML = '<button type="button" id="btnQuickOrcaDiff" onclick="openOrcaDiffSmart()" style="background:#1e3a8a;border:1px solid #3b82f6;color:#dbeafe;font-weight:600;padding:6px 12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">&#128269; <span>' + _tr('Compare with OrcaSlicer (Diff)...') + '</span></button>' +
       '<div id="orcaDiffQuickStatus" onclick="openOrcaDiffSmart()" style="font-size:14px;color:#9ca3af;cursor:pointer">' + _tr('Not compared with OrcaSlicer yet') + '</div>';
-    dz.parentNode.insertBefore(qRow, dz.nextSibling);
+    const barEl = document.querySelector('.bar') || dz; if (barEl && barEl.parentNode) barEl.parentNode.insertBefore(qRow, barEl.nextSibling);
   }
 })();
 
@@ -134,7 +134,55 @@ function _tr(s) {
   if (typeof t === 'function') { const r = t(s); if (r && r !== s) return r; }
   return s;
 }
+async function syncAllToOrcaNetwork() {
+  const r = await (await fetch('api/export_orca_json')).json();
+  if (!r.ok || !Array.isArray(r.files)) return alert(r.error || 'Export failed');
+  const w = await (await fetch('api/orca_net_write', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({files: r.files})
+  })).json();
+  if (!w.ok) return alert(w.error || 'Write failed');
+  if (typeof msg === 'function') msg(`OrcaSlicer: ${w.written} Profile direkt ins Netzlaufwerk geschrieben`);
+  await openOrcaDiffSmart();
+}
+
 function _renderOrcaDiffBanner() {
+  const topBtn = document.getElementById('btnPickOrcaDiff');
+  if (typeof SETTINGS !== 'undefined' && SETTINGS.orca_sync_mode === 'network') {
+    if (topBtn) {
+      topBtn.textContent = _tr('Reload');
+      topBtn.onclick = () => openOrcaDiffSmart();
+      let pushAllBtn = document.getElementById('btnPushAllOrcaNet');
+      const applyBtn = document.getElementById('btnApplyOrcaDiff');
+      if (!pushAllBtn && applyBtn && applyBtn.parentNode) {
+        pushAllBtn = document.createElement('button');
+        pushAllBtn.id = 'btnPushAllOrcaNet';
+        pushAllBtn.type = 'button';
+        pushAllBtn.style.cssText = 'background:#1e3a8a;border:1px solid #3b82f6;color:#dbeafe';
+        applyBtn.parentNode.insertBefore(pushAllBtn, applyBtn);
+      }
+      if (pushAllBtn) {
+        pushAllBtn.style.display = 'inline-block';
+        pushAllBtn.textContent = _tr('Write All to Orca');
+        pushAllBtn.onclick = () => syncAllToOrcaNetwork();
+      }
+    }
+    const b = document.getElementById('orcaDiffPathBanner');
+    const ts = new Date().toLocaleString();
+    if (b) b.innerHTML = `<span style="color:#4ade80;font-size:12px"><b>${_tr('Network share mode active')}:</b> ${SETTINGS.orca_net_dir || '/mnt/omv_media/OrcaSlicer_Filaments'}</span> <span style="color:#9ca3af;font-size:12px">(${ts})</span>`;
+    return;
+  }
+  const pushAllBtn = document.getElementById('btnPushAllOrcaNet');
+  if (pushAllBtn) pushAllBtn.style.display = 'none';
+  if (topBtn) {
+    topBtn.textContent = _tr('Choose Orca Folder...');
+    topBtn.onclick = () => pickOrcaDiffDir();
+  }
+  if (topBtn) {
+    topBtn.textContent = _tr('Choose Orca Folder...');
+    topBtn.onclick = () => pickOrcaDiffDir();
+  }
   const b = document.getElementById('orcaDiffPathBanner');
   if (!b) return;
   const rawP = (typeof SETTINGS !== 'undefined' && SETTINGS.orca_path) ? SETTINGS.orca_path.trim() : '';
@@ -180,7 +228,32 @@ function _idbOrcaHandle(mode, val) {
     } catch (e) { res(null); }
   });
 }
+async function autoCheckOrcaNetworkDiff() {
+  if ((typeof SETTINGS === 'undefined') || SETTINGS.orca_sync_mode !== 'network') return;
+  const r = await (await fetch('api/orca_net_files')).json();
+  if (!r.ok) return;
+  const fakeFiles = (r.files || []).map(f => ({
+    name: f.filename,
+    webkitRelativePath: 'filament/' + f.filename,
+    text: async () => f.content
+  }));
+  await runOrcaDiffFromFiles(fakeFiles, true);
+  const stEl = document.getElementById('orcaDiffQuickStatus') || Array.from(document.querySelectorAll('span,div')).find(el => el.children.length === 0 && /Noch nicht mit OrcaSlicer verglichen|Not compared with OrcaSlicer/i.test(el.textContent));
+  if (stEl && Array.isArray(ORCA_DIFF_ROWS)) {
+    const diffs = ORCA_DIFF_ROWS.filter(x => x.status === 'diff' || x.status === 'new').length;
+    const total = ORCA_DIFF_ROWS.length;
+    stEl.id = 'orcaDiffQuickStatus';
+    stEl.style.color = diffs ? '#fbbf24' : '#4ade80';
+    stEl.style.fontWeight = '600';
+    stEl.textContent = diffs ? `⚠ ${diffs} Abweichung(en) zu OrcaSlicer (${total} Profile)` : `✓ OrcaSlicer synchron (${total} Profile)`;
+  }
+}
 async function openOrcaDiffSmart() {
+  if (typeof SETTINGS !== 'undefined' && SETTINGS.orca_sync_mode === 'network') {
+    await autoCheckOrcaNetworkDiff();
+    document.getElementById('orcaDiffModal').classList.add('open');
+    return;
+  }
   _renderOrcaDiffBanner();
   document.getElementById('orcaDiffSummary').innerHTML = '';
   document.getElementById('btnApplyOrcaDiff').style.display = 'none';
@@ -303,67 +376,51 @@ function stageSingleDiffParam(idx, rIdx, dir) {
   r.dirty = r.rowsDetail.some(x => !!x.staged);
   openOrcaDiffDetail(idx);
 }
+function toggleRowDir(idx, dir, checked) {
+  const r = ORCA_DIFF_ROWS[idx];
+  if (!r) return;
+  if (dir === 'k1c') {
+    r.selToK1c = checked;
+    if (checked && !r.hasMixedDetail) r.selToOrca = false;
+  } else if (dir === 'orca') {
+    r.selToOrca = checked;
+    if (checked && !r.hasMixedDetail) r.selToK1c = false;
+  }
+  r.selected = !!r.selToK1c;
+  _refreshOrcaDiffListOnly();
+}
 function _updateOrcaDiffMainBtn() {
+  const rows = Array.isArray(ORCA_DIFF_ROWS) ? ORCA_DIFF_ROWS : [];
+  const hasAct = rows.some(r => (r.status==='diff'||r.status==='new'||r.status==='k1only') && !(r.o&&r.o.blocked));
+  const sw = document.getElementById('orcaDiffSelectAllWrap');
+  if (sw) sw.style.display = hasAct ? 'inline-flex' : 'none';
   const btn = document.getElementById('btnApplyOrcaDiff');
-  const cbs = Array.from(document.querySelectorAll('.orcaDiffCb:checked'))
-    .filter(c => c.style.display !== 'none');
+  const nK1 = rows.filter(r => r.selToK1c).length;
+  const nOr = rows.filter(r => r.selToOrca).length;
   if (btn) {
-    btn.disabled = cbs.length === 0;
-    btn.style.opacity = cbs.length ? '1' : '0.4';
+    btn.style.display = hasAct ? 'inline-block' : 'none';
+    btn.disabled = (nK1 + nOr) === 0;
+    btn.style.opacity = (nK1 + nOr) > 0 ? '1' : '0.4';
+    const pts = [];
+    if (nK1) pts.push(nK1 + ' → ' + _tr('Printer'));
+    if (nOr) pts.push(nOr + ' ← Orca');
+    btn.textContent = _tr('Sync Selected') + (pts.length ? ' (' + pts.join(', ') + ')' : '');
   }
 }
 async function confirmOrcaDiffDetail() {
   const idx = window.__ODD_ACTIVE_IDX;
   const r = idx !== undefined ? ORCA_DIFF_ROWS[idx] : null;
   if (!r) return;
-  const hadToK1c = r.rowsDetail.some(d => d.staged === 'to_k1c');
-  if (r.o && r.o.raw) {
-    const cfg = typeof r.o.raw === 'string'
-      ? JSON.parse(String(r.o.raw).replace(/^\uFEFF/, ''))
-      : (r.o.raw.cfg || r.o.raw);
-    r.rowsDetail.forEach(d => {
-      if (d.staged === 'to_orca') {
-        cfg[d.key] = Array.isArray(cfg[d.key])
-          ? [String(d.rawOrca)] : String(d.rawOrca);
-        if (r.o.orca) r.o.orca[d.key] = String(d.rawOrca);
-      }
-      d.staged = null;
-      d.origOrca = null;
-    });
-    r.o.raw = JSON.stringify(cfg, null, 2);
-  } else {
-    r.rowsDetail.forEach(d => { d.staged = null; d.origOrca = null; });
-  }
-  r.dirty = false;
-  r.diffs = r.rowsDetail.filter(x => x.diff)
-    .map(x => `${x.param}: ${x.orca} vs ${x.k1c}`);
-  r.status = r.diffs.length ? 'diff' : 'same';
-  r.selected = true;
-  const dm = document.getElementById('orcaDiffDetailModal');
-  _updateOrcaDiffMainBtn();
-  if (dm) dm.classList.remove('open');
-  const cb = document.querySelector(`.orcaDiffCb[data-idx="${idx}"]`);
-  if (cb) {
-    if (hadToK1c) {
-      cb.checked = true;
-      cb.style.display = '';
-    } else {
-      cb.checked = false;
-      cb.style.display = 'none';
-      const rowEl = cb.closest('div');
-      if (rowEl) {
-        const badge = rowEl.querySelector('span[style*="border-radius"]');
-        if (badge) {
-          badge.textContent = 'OK';
-          badge.style.background = 'rgba(34,197,94,0.16)';
-          badge.style.color = '#4ade80';
-          badge.style.borderColor = 'rgba(34,197,94,0.35)';
-        }
-        const sub = rowEl.querySelector('div[style*="color:#fbbf24"], div[style*="color:#9ca3af"]');
-        if (sub) sub.innerHTML = `<span style="color:#9ca3af">${_tr('All compared values match')}</span> · <span style="color:#60a5fa;text-decoration:underline">${_tr('Compare all values')} &#9656;</span>`;
-      }
-    }
-  }
+  const nK = r.rowsDetail.filter(d => d.staged === 'to_k1c').length;
+  const nO = r.rowsDetail.filter(d => d.staged === 'to_orca').length;
+  r.selToK1c = nK > 0;
+  r.selToOrca = nO > 0;
+  r.hasMixedDetail = (nK > 0 && nO > 0);
+  r.stagedSummary = [nK ? nK + ' → ' + _tr('Printer') : '', nO ? nO + ' ← Orca' : ''].filter(Boolean).join(' · ');
+  r.selected = r.selToK1c;
+  const m = document.getElementById('orcaDiffDetailModal');
+  if (m) m.classList.remove('open');
+  if (typeof _refreshOrcaDiffListOnly === 'function') _refreshOrcaDiffListOnly();
 }
 function closeOrcaDiffDetail() {
   const idx = window.__ODD_ACTIVE_IDX;
@@ -583,7 +640,12 @@ function _renderOrcaDiffFromEntries(entries, tsLabel) {
     const sub = r.diffs.length
       ? `<div style="font-size:11.5px;color:#fbbf24;margin-top:2px">${r.diffs.length} Unterschied${r.diffs.length>1?'e':''} &middot; <span style="text-decoration:underline;cursor:pointer">${_tr('Show details')} &#9656;</span></div>`
       : (hasDetails ? `<div style="font-size:11px;color:#9ca3af;margin-top:2px;cursor:pointer">${_tr('Compare all values')} &#9656;</div>` : '');
-    const cb = canSync ? `<input type="checkbox" class="orcaDiffCb" data-idx="${idx}" style="${r.status==='new'?'':'display:none'}" onchange="ORCA_DIFF_ROWS[${idx}].selected=this.checked;_updateOrcaDiffMainBtn()" onclick="event.stopPropagation()" ${r.selected ? "checked" : ""}>` : `<span style="width:14px;display:inline-block"></span>`;
+    const blk = r.o && r.o.blocked;
+    const cK = (r.status === 'diff' || r.status === 'new') && !blk;
+    const cO = (r.status === 'diff' || r.status === 'k1only') && !blk;
+    const pK = cK ? `<label onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:6px;font-size:11.5px;font-weight:600;cursor:pointer;border:1px solid ${r.selToK1c?'#22c55e':'#374151'};background:${r.selToK1c?'#14532d':'#1f2937'};color:${r.selToK1c?'#86efac':'#cbd5e1'}"><input type="checkbox" ${r.selToK1c?'checked':''} onchange="toggleRowDir(${idx},'k1c',this.checked)">→ ${_tr('Printer')}</label>` : '';
+    const pO = cO ? `<label onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:6px;font-size:11.5px;font-weight:600;cursor:pointer;border:1px solid ${r.selToOrca?'#38bdf8':'#374151'};background:${r.selToOrca?'#0c4a6e':'#1f2937'};color:${r.selToOrca?'#7dd3fc':'#cbd5e1'}"><input type="checkbox" ${r.selToOrca?'checked':''} onchange="toggleRowDir(${idx},'orca',this.checked)">← Orca</label>` : '';
+    const cb = (pK || pO) ? `<span style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0">${pK}${pO}</span>` : '';
     const clickAttr = hasDetails ? ` onclick="openOrcaDiffDetail(${idx})"` : '';
     return `<div${clickAttr} style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#111827;padding:8px 10px;border-radius:6px;border:1px solid #374151;${hasDetails?'cursor:pointer;':''}">` +
       `<span style="display:flex;align-items:center;gap:8px">${cb}<span>${title}${sub}</span></span>${badge}</div>`;
@@ -622,6 +684,42 @@ function _renderOrcaDiffFromEntries(entries, tsLabel) {
   }
 }
 async function applySelectedOrcaDiffs() {
+  const toOrcaRows = ORCA_DIFF_ROWS.filter(r => r.selToOrca);
+  if (toOrcaRows.length) {
+    const outFiles = [];
+    for (const r of toOrcaRows) {
+      if (r.o && r.o.raw && Array.isArray(r.rowsDetail) && r.rowsDetail.some(d => d.staged === 'to_orca')) {
+        const cfg = typeof r.o.raw === 'string' ? JSON.parse(String(r.o.raw).replace(/^\uFEFF/, '')) : (r.o.raw.cfg || r.o.raw);
+        r.rowsDetail.forEach(d => {
+          if (d.staged === 'to_orca') {
+            const val = (d.rawK1c === '' || d.rawK1c === 'nil') ? 'nil' : String(d.rawK1c);
+            cfg[d.key] = Array.isArray(cfg[d.key]) ? [val] : (typeof cfg[d.key] === 'string' ? val : [val]);
+          }
+        });
+        const fn = r.o.fileName || `${r.o.brand} ${r.o.fullName}.json`;
+        outFiles.push({ filename: fn, content: JSON.stringify(cfg, null, 2) });
+      } else if (r.k && r.k.id) {
+        const exp = await (await fetch('api/export_orca_json?ids=' + encodeURIComponent(r.k.id))).json();
+        if (exp.ok && Array.isArray(exp.files)) outFiles.push(...exp.files);
+      }
+    }
+    if (outFiles.length) {
+      if (typeof SETTINGS !== 'undefined' && SETTINGS.orca_sync_mode === 'network') {
+        await fetch('api/orca_net_write', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({files: outFiles}) });
+      } else {
+        const a = document.createElement('a');
+        a.href = 'api/download_bat';
+        a.download = 'Get_Orca_Filaments.bat';
+        a.click();
+      }
+    }
+  }
+  if (!ORCA_DIFF_ROWS.some(r => r.selToK1c || r.selected)) {
+    document.getElementById('orcaDiffModal').classList.remove('open');
+    if (typeof msg === 'function') msg('OrcaSlicer Sync: ' + toOrcaRows.length + ' → Orca');
+    if (typeof autoCheckOrcaNetworkDiff === 'function') autoCheckOrcaNetworkDiff();
+    return;
+  }
   const files = Array.from(document.querySelectorAll('.orcaDiffCb:checked')).map(cb => ORCA_DIFF_ROWS[Number(cb.dataset.idx)].o.raw);
   if (!files.length) return alert(_tr('Please select at least one profile.'));
   const r = await (await fetch('api/import_orca', {
@@ -741,3 +839,19 @@ async function checkOrcaDiffOnStartup() {
 setTimeout(checkOrcaDiffOnStartup, 1400);
 
 if (typeof load === 'function') { const _origLoad = load; load = async function(){ await _origLoad.apply(this, arguments); setTimeout(checkOrcaDiffOnStartup, 200); }; }
+
+
+(function _bootOrcaNetAutoDiff() {
+  let tries = 0;
+  const iv = setInterval(() => {
+    tries++;
+    if (typeof SETTINGS !== 'undefined' && Array.isArray(typeof ITEMS !== 'undefined' ? ITEMS : null) && ITEMS.length > 0 && document.getElementById('orcaDiffQuickStatus')) {
+      clearInterval(iv);
+      if (SETTINGS.orca_sync_mode === 'network' && typeof autoCheckOrcaNetworkDiff === 'function') {
+        autoCheckOrcaNetworkDiff();
+      }
+    } else if (tries > 50) {
+      clearInterval(iv);
+    }
+  }, 200);
+})();
