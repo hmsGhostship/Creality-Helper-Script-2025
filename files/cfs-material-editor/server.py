@@ -889,6 +889,14 @@ def save_settings(cfg):
     threading.Thread(target=lambda: (_sync_spoolman_nav(data), sync_all_targets(load_db())), daemon=True).start()
     return data
 
+from orca_defaults import ORCA_FIELD_SPECS, DEFAULT_ORCA_BY_MAT, normalize_orca_settings
+ORCA_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'orca_profiles.json')
+def load_orca_db():
+    try: return json.load(open(ORCA_DB_PATH, 'r', encoding='utf-8'))
+    except Exception: return {}
+def save_orca_db(d):
+    with open(ORCA_DB_PATH, 'w', encoding='utf-8') as f: json.dump(d, f, indent=2)
+
 def load_db():
     with open(DB_PATH, "r", encoding="utf-8") as f:
         return json.load(f)
@@ -1010,6 +1018,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/materials":
             try:
                 data = load_db()
+                odb = load_orca_db()
                 rows = []
                 for item in data.get("result", {}).get("list", []):
                     b, kv = item.get("base", {}), item.get("kvParam", {})
@@ -1020,9 +1029,9 @@ class Handler(BaseHTTPRequestHandler):
                         "nozzle_init": kv.get("nozzle_temperature_initial_layer", kv.get("nozzle_temperature", "")),
                         "bed_temp": kv.get("textured_plate_temp", ""), "max_vol": kv.get("filament_max_volumetric_speed", ""),
                         "density": b.get("density", 1.24), "dry_temp": b.get("dryingTemp", 55),
-                        "dry_time": b.get("dryingTime", 6), "custom": _is_custom_id(pid), "pending": pid in get_pending()
+                        "dry_time": b.get("dryingTime", 6), "custom": _is_custom_id(pid), "pending": pid in get_pending(), "orca": normalize_orca_settings(b.get("meterialType", "PLA"), odb.get(pid), item)
                     })
-                self._send_json(200, {"ok": True, "has_backup": os.path.exists(BACKUP_PATH), "pending_count": len(get_pending()), "auto_restart_queued": _get_auto_restart_queued(), "settings": load_settings(), "items": rows})
+                self._send_json(200, {"ok": True, "has_backup": os.path.exists(BACKUP_PATH), "pending_count": len(get_pending()), "auto_restart_queued": _get_auto_restart_queued(), "settings": load_settings(), "orca_specs": ORCA_FIELD_SPECS, "orca_templates": DEFAULT_ORCA_BY_MAT, "items": rows})
             except Exception as e:
                 self._send_json(500, {"ok": False, "error": str(e)})
             return
@@ -1087,12 +1096,19 @@ class Handler(BaseHTTPRequestHandler):
                 mvol = str(kv.get("filament_max_volumetric_speed") or "15")
                 dens = str(b.get("density") or "1.24")
                 disp = name if name.lower().startswith(brand.lower() + " ") else f"{brand} {name}".strip()
+                merged = normalize_orca_settings(mtype, load_orca_db().get(pid), it)
+                merged["nozzle_temperature"] = str(noz)
+                merged["nozzle_temperature_initial_layer"] = str(ini)
+                merged["textured_plate_temp"] = str(bed)
+                merged["textured_plate_temp_initial_layer"] = str(bed)
+                merged["filament_max_volumetric_speed"] = str(mvol)
+                merged["filament_density"] = str(dens)
                 orca_json = {
                     "type": "filament", "name": disp, "filament_settings_id": [disp],
                     "from": "User", "instantiation": "true",
                     "inherits": f"Creality Generic {inh_t}", "filament_id": pid,
                     "compatible_printers": [],
-                    "filament_type": [base_t], "filament_vendor": [brand],
+                    "filament_type": [base_t], "filament_vendor": [brand], "version": "2.2.0.0",
                     "nozzle_temperature": [noz], "nozzle_temperature_initial_layer": [ini],
                     "textured_plate_temp": [bed], "textured_plate_temp_initial_layer": [bed],
                     "hot_plate_temp": [bed], "hot_plate_temp_initial_layer": [bed],
@@ -1100,6 +1116,9 @@ class Handler(BaseHTTPRequestHandler):
                     "version": "2.2.0.0"
                 }
                 safe_fn = re.sub(r'[\\/:*?"<>|]+', "_", f"{disp} ({pid}).json")
+                for ok_k, ok_v in merged.items():
+                    if ok_k not in ("filament_type", "filament_vendor"):
+                        orca_json[ok_k] = [str(ok_v)]
                 files_out.append({"filename": safe_fn, "content": json.dumps(orca_json, indent=2, ensure_ascii=False)})
             self._send_json(200, {"ok": True, "files": files_out})
             return
@@ -1137,7 +1156,7 @@ class Handler(BaseHTTPRequestHandler):
                         "from": "User", "instantiation": "true",
                         "inherits": f"Creality Generic {inh_t}", "filament_id": pid,
                         "compatible_printers": [],
-                        "filament_type": [base_t], "filament_vendor": [brand],
+                        "filament_type": [base_t], "filament_vendor": [brand], "version": "2.2.0.0",
                         "nozzle_temperature": [noz], "nozzle_temperature_initial_layer": [ini],
                         "textured_plate_temp": [bed], "textured_plate_temp_initial_layer": [bed],
                         "hot_plate_temp": [bed], "hot_plate_temp_initial_layer": [bed],
@@ -1287,6 +1306,10 @@ class Handler(BaseHTTPRequestHandler):
                         items[idx] = entry; break
                 else:
                     items.append(entry)
+                if isinstance(body.get("orca"), dict):
+                    odb = load_orca_db()
+                    odb[pid] = normalize_orca_settings(body.get("type", "PLA"), body.get("orca"), entry)
+                    save_orca_db(odb)
                 save_db(data)
                 mark_pending((pid,))
                 cfg_s = load_settings()
@@ -1368,13 +1391,16 @@ class Handler(BaseHTTPRequestHandler):
                     full_name = raw_name or mtype
                     if full_name.lower().startswith(brand.lower() + " "):
                         full_name = full_name[len(brand)+1:].strip()
+                    m_id = re.search(r"\s*\((\d{5})\)\s*$", full_name)
+                    hint_id = m_id.group(1) if m_id else str(val(cfg, "filament_id", "")).strip()
+                    full_name = re.sub(r"\s*\(\d{5}\)\s*$", "", full_name).strip()
                     t_noz = val(cfg, "nozzle_temperature", "220")
                     t_ini = val(cfg, "nozzle_temperature_initial_layer", t_noz)
                     t_bed = val(cfg, "textured_plate_temp", val(cfg, "hot_plate_temp", "60"))
                     mvol = val(cfg, "filament_max_volumetric_speed", "15")
                     dens = val(cfg, "filament_density", "1.24")
                     dry_t = 80 if "ABS" in mtype.upper() or "ASA" in mtype.upper() else (65 if "PETG" in mtype.upper() else 50)
-                    match = next((it for it in items if _is_custom_id(it.get("base", {}).get("id", "")) and it["base"].get("brand","").lower() == brand.lower() and it["base"].get("name","").lower() == full_name.lower()), None)
+                    match = next((it for it in items if hint_id and str(it.get("base",{}).get("id","")) == hint_id), None) or next((it for it in items if _is_custom_id(it.get("base", {}).get("id", "")) and it["base"].get("brand","").lower() == brand.lower() and it["base"].get("name","").lower() == full_name.lower()), None)
                     if match:
                         pid = match["base"]["id"]
                         idx = items.index(match)
