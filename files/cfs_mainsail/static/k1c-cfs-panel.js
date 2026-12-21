@@ -362,7 +362,7 @@
       const label = String(boxId) + SLOT_LETTERS[materialIndex];
       const rawState = Number(material.state || 0);
       let name = String(material.name || "").trim();
-      const vendor = String(material.vendor || "").trim();
+      let vendor = String(material.vendor || "").trim();
       let materialType = String(material.type || "").trim().toUpperCase();
       const rfid = String(material.rfid || "").trim();
       
@@ -380,10 +380,24 @@
       
       // Applies when a spool is present without an assigned filament type (e.g. Slot 1D)
       if (hardwareDetected && (stateValue === 0 || materialType === "" || materialType === "-1" || materialType === "NONE")) {
-          materialType = "UNASSIGNED";
-          name = "Please assign in Screen";
-          stateValue = 1; // Zwingt das UI in den aktiven Status
-          present = true;
+          ensureK1cDbLoaded();
+          var midChk = String(material.material_id || rfid || "").trim();
+          var hit = (Array.isArray(window.__k1cCachedDbList) && /^[0-9]{5}$/.test(midChk))
+            ? window.__k1cCachedDbList.find(function(it){ var b = (it && it.base) ? it.base : it; return b && String(b.id || "").trim() === midChk; })
+            : null;
+          if (hit) {
+            var hb = hit.base || hit;
+            materialType = String(hb.meterialType || hb.materialType || hb.type || "ABS").trim();
+            name = String(hb.name || "").trim();
+            vendor = String(hb.brand || vendor || "").trim();
+            stateValue = 1;
+            present = true;
+          } else {
+            materialType = "UNASSIGNED";
+            name = "Please assign in Screen";
+            stateValue = 1; // Zwingt das UI in den aktiven Status
+            present = true;
+          }
       }
 
       const color = present ? normalizeColorHex(material.color) : "";
@@ -417,9 +431,16 @@
     const holderMat = holderBox && Array.isArray(holderBox.materials) && holderBox.materials ? holderBox.materials : {};
     let cachedHolder = null;
     try { cachedHolder = JSON.parse(window.localStorage.getItem("k1c_cfs_holder_cache") || "null"); } catch (e) {}
-    const hTypeRaw = String(holderMat.type || (cachedHolder && cachedHolder.type) || "").trim().toUpperCase();
-    const hNameRaw = String(holderMat.name || (cachedHolder && cachedHolder.name) || "").trim();
+    let hTypeRaw = String(holderMat.type || (cachedHolder && cachedHolder.type) || "").trim().toUpperCase();
+    let hNameRaw = String(holderMat.name || (cachedHolder && cachedHolder.name) || "").trim();
     const hVendorRaw = String(holderMat.vendor || (cachedHolder && cachedHolder.vendor) || "").trim();
+    if (hTypeRaw && hTypeRaw !== "NONE" && hTypeRaw !== "-1") {
+      if (!hNameRaw && /\s|\+/.test(hTypeRaw)) {
+        hNameRaw = String(holderMat.type || (cachedHolder && cachedHolder.type) || "").trim();
+      }
+      const mBase = hTypeRaw.match(/\b(PLA-CF|PETG-CF|PA-CF|PA6-CF|ABS-CF|ASA-CF|PET-CF|PPS-CF|PLA-SILK|PLA|PETG|ABS|ASA|TPU|PA|PC|PET|HIPS|PP|PVA|BVOH|PPS)\b/);
+      if (mBase) hTypeRaw = mBase[1];
+    }
     const hHasMat = hTypeRaw !== "" && hTypeRaw !== "NONE" && hTypeRaw !== "-1";
     const hColor = hHasMat ? normalizeColorHex(holderMat.color || (cachedHolder && cachedHolder.color)) : "";
     const hTemps = coerceTemperatureFields(holderMat);
@@ -1071,23 +1092,6 @@
     return !!bi && (Number(bi.editable) === 0 || !!String(bi.vender || "").trim()) && Number(bi.total_len || 0) > 0;
   }
 
-  function getSmBadgeInfo(slot) {
-    var sid = getSmIdForSlot(slot);
-    if (sid > 0) return { text: "SM #" + sid, title: "Spoolman Spule #" + sid, offline: false };
-    var st = window.__k1cSmStatus;
-    if (st && st.configured && !st.online && slot && slot.present) {
-      return { text: "SM offline", title: "Spoolman ist konfiguriert, aber aktuell nicht erreichbar", offline: true };
-    }
-    return null;
-  }
-  function getSmIdForSlot(slot) {
-    if (!slot) return 0;
-    if (Number(slot.spool_id) > 0) return Number(slot.spool_id);
-    var sc = String(slot.slot || "").toUpperCase();
-    var sm = (window.__k1cSmSlots || []).find(function (x) { return String(x.slot || "").toUpperCase() === sc; });
-    var sid = sm ? Number(sm.resolved_id || sm.spool_id || sm.id || 0) : 0;
-    return sid > 0 ? sid : 0;
-  }
   function computeSlotRemaining(slot) {
     if (!slot || !slot.present) return null;
     var bi = boxInfoForSlot(slot);
@@ -1105,7 +1109,7 @@
         var estTotalGrams = Math.round(totalMeters * 2.98);
         var grams = estTotalGrams > 0 ? Math.max(0, Math.round(estTotalGrams * (pct / 100.0))) : null;
         var remMeters = totalMeters > 0 ? Math.round(totalMeters * (pct / 100.0)) : null;
-        var rSid = getSmIdForSlot(slot); return { pct: pct, grams: grams, meters: remMeters, totalMeters: Math.round(totalMeters), hasRfid: true, source: "RFID" };
+        return { pct: pct, grams: grams, meters: remMeters, totalMeters: Math.round(totalMeters), hasRfid: true, source: "RFID" };
       }
     }
 
@@ -1117,7 +1121,7 @@
       var initG = Number(smSlot.initial_weight || 1000);
       if (initG <= 0) initG = 1000;
       var smPct = Math.max(0, Math.min(100, Math.round((remG / initG) * 100)));
-      var mSid = getSmIdForSlot(slot); return { pct: smPct, grams: remG, meters: null, totalMeters: null, hasRfid: false, source: "SM" };
+      return { pct: smPct, grams: remG, meters: null, totalMeters: null, hasRfid: false, source: "SM" };
     }
     if (slot && slot.is_holder && Number(slot.remaining_weight) > 0) {
       var hRemG = Math.max(0, Math.round(Number(slot.remaining_weight)));
@@ -1136,9 +1140,10 @@
   function ensureK1cDbLoaded() {
     if (window.__k1cDbLoading || Array.isArray(window.__k1cCachedDbList)) return;
     window.__k1cDbLoading = true;
-    var edUrl = window.location.protocol + "//" + window.location.hostname + ":8088/api/materials";
-    fetch(edUrl, { cache: "no-store" })
-      .then(function (r) { return r.ok ? r.json() : null; })
+    var base = window.location.protocol + "//" + window.location.hostname;
+    fetch(base + ":8088/api/materials", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+      .catch(function () { return fetch(base + ":8089/api/materials", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }); })
       .then(function (d) {
         var lst = (d && Array.isArray(d.items)) ? d.items : [];
         if (lst.length) {
@@ -1223,17 +1228,6 @@
 
     const colorWrap = document.createElement("div");
     colorWrap.className = "k1c-cfs-color-wrap";
-    colorWrap.style.position = "relative";
-    var modalBadge = getSmBadgeInfo(slot);
-    if (modalBadge) {
-      var mBadge = document.createElement("span");
-      mBadge.textContent = modalBadge.text;
-      mBadge.title = modalBadge.title;
-      mBadge.style.cssText = modalBadge.offline
-        ? "position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;letter-spacing:.3px;padding:4px 11px;border-radius:999px;background:rgba(245,158,11,.18);color:#fbbf24;border:1px solid rgba(251,191,36,.45);"
-        : "position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;letter-spacing:.3px;padding:4px 11px;border-radius:999px;background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.45);";
-      colorWrap.appendChild(mBadge);
-    }
     const colorAvatar = document.createElement("div");
     colorAvatar.className = "k1c-cfs-color-avatar";
     colorAvatar.style.backgroundColor = normalizeColor(slot.color);
@@ -1851,12 +1845,28 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
     return card;
   }
 
+  function getPausedCfsFallbackSlots() {
+    let saved = [];
+    try { saved = JSON.parse(window.localStorage.getItem("k1c_cfs_last_slots") || "[]"); } catch (e) {}
+    if (!Array.isArray(saved) || !saved.length) return [];
+    return saved.map(function (s) {
+      return Object.assign({}, s, { selected: false, cfs_paused: true });
+    });
+  }
+
   function buildStandaloneHolderSlot() {
     let cachedHolder = null;
     try { cachedHolder = JSON.parse(window.localStorage.getItem("k1c_cfs_holder_cache") || "null"); } catch (e) {}
-    const hTypeRaw = String((cachedHolder && cachedHolder.type) || "").trim().toUpperCase();
-    const hNameRaw = String((cachedHolder && cachedHolder.name) || "").trim();
+    let hTypeRaw = String((cachedHolder && cachedHolder.type) || "").trim().toUpperCase();
+    let hNameRaw = String((cachedHolder && cachedHolder.name) || "").trim();
     const hVendorRaw = String((cachedHolder && cachedHolder.vendor) || "").trim();
+    if (hTypeRaw && hTypeRaw !== "NONE" && hTypeRaw !== "-1") {
+      if (!hNameRaw && /\s|\+/.test(hTypeRaw)) {
+        hNameRaw = String((cachedHolder && cachedHolder.type) || "").trim();
+      }
+      const mBase = hTypeRaw.match(/\b(PLA-CF|PETG-CF|PA-CF|PA6-CF|ABS-CF|ASA-CF|PET-CF|PPS-CF|PLA-SILK|PLA|PETG|ABS|ASA|TPU|PA|PC|PET|HIPS|PP|PVA|BVOH|PPS)\b/);
+      if (mBase) hTypeRaw = mBase[1];
+    }
     const hHasMat = hTypeRaw !== "" && hTypeRaw !== "NONE" && hTypeRaw !== "-1";
     const hColor = hHasMat ? normalizeColorHex(cachedHolder && cachedHolder.color) : "";
     const hStaged = !!(cachedHolder && Number(cachedHolder.spool_id) !== 0 && hHasMat); const hPresent = (lllSensorInstalled ? lllFilamentDetected : true) || hStaged;
@@ -1901,10 +1911,25 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
         return (x && x.is_holder) ? Object.assign({}, x, hBuilt, { slot: x.slot || "EXT", display_label: x.display_label || "Spool Holder", box_id: typeof x.box_id === "number" ? x.box_id : 0, raw: x.raw || {} }) : x;
       });
     }
-    if (!connected) {
-      incoming = incoming.map(function (x) {
-        return x.is_holder ? x : Object.assign({}, x, { present: false, selected: false, type: "Empty" });
-      });
+    const liveCfs = incoming.filter(function (x) { return x && !x.is_holder && !x.cfs_paused; });
+    const hasRealLiveCfs = liveCfs.some(function (x) {
+      var t = String(x.type || "").trim().toUpperCase();
+      return x.present && t !== "" && t !== "EMPTY" && t !== "UNASSIGNED";
+    });
+    if (connected && !nexuspPaused && hasRealLiveCfs) {
+      try {
+        window.localStorage.setItem("k1c_cfs_last_slots", JSON.stringify(liveCfs));
+      } catch (e) {}
+    } else if (!connected || nexuspPaused || !hasRealLiveCfs) {
+      const pausedSlots = getPausedCfsFallbackSlots();
+      if (pausedSlots.length) {
+        const holderOnly = incoming.filter(function (x) { return x && x.is_holder; });
+        incoming = holderOnly.concat(pausedSlots);
+      } else if (!connected) {
+        incoming = incoming.map(function (x) {
+          return x.is_holder ? x : Object.assign({}, x, { present: false, selected: false, type: "Empty", cfs_paused: true });
+        });
+      }
     }
     latestSlots = incoming;
     latestConnected = !!connected;
@@ -1958,13 +1983,14 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
         if (bestCfs) selectedSlot = bestCfs.slot;
       }
     }
-    gridEl.style.display = hasCfsBox ? "" : "none";
+    const showCfsGrid = hasCfsBox || getPausedCfsFallbackSlots().length > 0;
+    gridEl.style.display = showCfsGrid ? "" : "none";
     const holderWrapEl = document.getElementById("k1c-cfs-holder-wrap");
     if (holderWrapEl) {
       holderWrapEl.innerHTML = "";
-      holderWrapEl.style.marginTop = hasCfsBox ? "10px" : "0";
-      holderWrapEl.style.paddingTop = hasCfsBox ? "10px" : "0";
-      holderWrapEl.style.borderTop = hasCfsBox ? "1px solid rgba(255,255,255,.08)" : "none";
+      holderWrapEl.style.marginTop = showCfsGrid ? "10px" : "0";
+      holderWrapEl.style.paddingTop = showCfsGrid ? "10px" : "0";
+      holderWrapEl.style.borderTop = showCfsGrid ? "1px solid rgba(255,255,255,.08)" : "none";
     }
     const cardEl = document.getElementById(CARD_ID);
     if (cardEl) {
@@ -1982,8 +2008,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       const isHolderInactive = !!(slot.is_holder && slot.present && !slot.selected); item.className = "k1c-cfs-item" + ((selectedSlot === slot.slot && !isHolderInactive) ? " active" : "") + (!slot.present ? " empty" : ""); if (isHolderInactive) { item.style.opacity = "0.48"; item.style.filter = "saturate(0.75)"; }
       item.style.setProperty("--spool-color", normalizeColor(slot.color));
       if (slot.present) {
-        item.onpointerdown = function (e) {
-          if (e.target && e.target.closest && e.target.closest("button")) return;
+        item.onclick = function () {
           selectedSlot = slot.slot;
           render(latestSlots, latestConnected);
         };
@@ -2004,23 +2029,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       const type = document.createElement("span");
       type.className = "k1c-cfs-type";
       type.textContent = slot.is_holder ? (slot.type && slot.type !== "Empty" ? String(slot.type) : (window.__k1cI18n ? __k1cI18n.t("empty") : "Empty")) : (slot.present ? String(slot.type || (window.__k1cI18n ? __k1cI18n.t("unknown") : "Unknown")) : (window.__k1cI18n ? __k1cI18n.t("empty") : "Empty"));
-      var cardBadge = getSmBadgeInfo(slot);
-      if (cardBadge) {
-        var chRow = document.createElement("div");
-        chRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;";
-        channel.style.whiteSpace = "nowrap";
-        chRow.appendChild(channel);
-        var smBadge = document.createElement("span");
-        smBadge.textContent = cardBadge.text;
-        smBadge.title = cardBadge.title;
-        smBadge.style.cssText = cardBadge.offline
-          ? "font-size:10px;font-weight:700;letter-spacing:.2px;padding:1px 6px;border-radius:999px;background:rgba(245,158,11,.18);color:#fbbf24;border:1px solid rgba(251,191,36,.45);white-space:nowrap;flex-shrink:0;line-height:1.3;"
-          : "font-size:10px;font-weight:700;letter-spacing:.2px;padding:1px 6px;border-radius:999px;background:rgba(16,185,129,.18);color:#34d399;border:1px solid rgba(52,211,153,.45);white-space:nowrap;flex-shrink:0;line-height:1.3;";
-        chRow.appendChild(smBadge);
-        info.appendChild(chRow);
-      } else {
-        info.appendChild(channel);
-      }
+      info.appendChild(channel);
       info.appendChild(type);
       var bnLabel = resolveSlotBrandAndName(slot);
       if (bnLabel) {
@@ -2064,9 +2073,8 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       edit.appendChild(createSvgPath(rfidReadOnly
         ? "M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5zM12 17c-2.8 0-5-2.2-5-5s2.2-5 5-5 5 2.2 5 5-2.2 5-5 5zm0-8c-1.7 0-3 1.3-3 3s1.3 3 3 3 3-1.3 3-3-1.3-3-3-3z"
         : "M3 17.2v4.5h4.5l11-11.1-4.5-4.5L3 17.2zm18.7-10.3c.4-.4.4-1 0-1.4l-3.1-3.1c-.4-.4-1-.4-1.4 0l-2.2 2.2 4.5 4.5 2.2-2.2z"));
-      edit.onpointerdown = function (event) {
+      edit.onclick = function (event) {
         event.stopPropagation();
-        event.preventDefault();
         if (!slot.present) return;
         openEditModal(slot);
       };
@@ -2083,6 +2091,12 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
         dot.className = "k1c-cfs-loaded-dot";
         dot.title = "Loaded";
         item.appendChild(dot);
+      }
+      if (slot && slot.cfs_paused) {
+        item.style.opacity = "0.42";
+        item.style.filter = "grayscale(50%)";
+        item.style.pointerEvents = "none";
+        item.title = "CFS-C pausiert (Externer Spulenhalter / FLY-LLL Plus aktiv)";
       }
       item.appendChild(edit);
       if (slot.is_holder && holderWrapEl) {
@@ -2841,16 +2855,6 @@ if (!window.__cfsHttpStartInterceptor) {
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   var baseUrl = "http://" + window.location.hostname + ":8088";
-  fetch("/server/files/config/.theme/navi.json?t=" + Date.now()).then(function(r){ return r.json(); }).then(function(arr){
-    if (Array.isArray(arr)) {
-      var m = arr.find(function(x){ return x && x.title === "Material DB" && x.href; });
-      if (m) {
-        baseUrl = String(m.href).replace(/\/+$/, ""); window.__k1cEditorUrl = baseUrl;
-        var b1 = document.getElementById("k1c-fl-btn-matdb");
-        if (b1) b1.href = baseUrl;
-      }
-    }
-  }).catch(function(){});
 
   function buildSpoolmanWebUrl(cfg) {
     var rawHost = String((cfg && cfg.spoolman_host) || "").trim();
@@ -2970,15 +2974,6 @@ if (!window.__cfsHttpStartInterceptor) {
     if (__smBannerBusy) return;
     __smBannerBusy = true;
     try {
-      var sbMat = Array.from(document.querySelectorAll(".v-navigation-drawer a[href], nav a[href]")).find(function(a){
-        return (a.textContent || "").trim().toUpperCase().indexOf("MATERIAL") !== -1 && a.href && a.href.indexOf(":8088") !== -1;
-      });
-      if (sbMat && sbMat.href) {
-        baseUrl = String(sbMat.href).replace(/\/+$/, "");
-        window.__k1cEditorUrl = baseUrl;
-      } else if (window.__k1cEditorUrl) {
-        baseUrl = window.__k1cEditorUrl;
-      }
       var matRes = await fetch(baseUrl + "/api/materials").then(function (r) { return r.json(); });
       var cfg = (matRes && matRes.settings) || {};
       var host = String(cfg.spoolman_host || "").trim();
@@ -2986,31 +2981,14 @@ if (!window.__cfsHttpStartInterceptor) {
       var root = document.querySelector("#k1c-cfs-card, .k1c-cfs-panel, [data-k1c-cfs]") || Array.from(document.querySelectorAll(".v-card")).find(function (c) { return /CFS-C|1A|1B/.test(c.textContent || ""); });
       var banner = document.getElementById("k1c-sm-banner");
 
-      // Auch ohne Spoolman sichtbar lassen, damit "Slots <-> Spulen" immer erreichbar bleibt
+      // Nicht eingerichtet -> komplett ausblenden
       if (!host || !spoolmanUrl) {
+        if (banner) banner.style.display = "none";
         syncFluiddSidebarLinks(baseUrl + "/", "", false, "");
-        if (root) {
-          if (!banner) {
-            banner = document.createElement("div");
-            banner.id = "k1c-sm-banner";
-            banner.style.cssText = "margin:10px 16px 4px;padding:9px 13px;border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:rgba(30,41,59,0.55);border:1px solid rgba(148,163,184,0.35);color:#cbd5e1;";
-            var hdr = root.querySelector("header, .v-card__title");
-            if (hdr && hdr.nextSibling) root.insertBefore(banner, hdr.nextSibling);
-            else root.insertBefore(banner, root.firstChild);
-          }
-          banner.style.display = "flex";
-          var edUrl = (window.__k1cEditorUrl || baseUrl).replace(/\/+$/, "") + "/";
-          var bStyle = "display:inline-flex;align-items:center;text-decoration:none;padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:600;line-height:1.2;white-space:nowrap;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.28);color:inherit;cursor:pointer;";
-          banner.innerHTML = '<div style="font-size:12px;opacity:0.8;">Spoolman nicht eingerichtet</div><div><a href="' + edUrl + '" target="_blank" rel="noopener" style="' + bStyle + '">Slots ↔ Spulen ↗</a></div>';
-          banner.onpointerdown = function (ev) {
-            var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
-            if (a && a.href) { ev.stopPropagation(); ev.preventDefault(); window.open(a.href, "_blank", "noopener"); }
-          };
-        }
         return;
       }
+
       var stRes = await fetch(baseUrl + "/api/spoolman_status", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
-      window.__k1cSmStatus = { configured: !!(stRes && stRes.ok && stRes.reason !== "not_configured"), online: !!(stRes && stRes.online) };
       var slRes = await fetch(baseUrl + "/api/spoolman_slots", { method: "POST", body: "{}" }).then(function (r) { return r.json(); });
       window.__k1cSmSlots = (slRes && Array.isArray(slRes.slots)) ? slRes.slots : [];
       if (typeof render === "function" && latestSlots.length) render(latestSlots, latestConnected);
@@ -3083,13 +3061,12 @@ if (!window.__cfsHttpStartInterceptor) {
           '<div style="font-size:11px;opacity:0.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + statusSub + '</div>' +
         '</div>';
 
-      // 2. Rechter Bereich: Zwei echte Links (reagieren sofort beim ersten Klick)
-      var resolvedEdUrl = (window.__k1cEditorUrl || baseUrl).replace(/\/+$/, "") + "/";
-      var btnBase = "display:inline-flex;align-items:center;text-decoration:none;padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:600;line-height:1.2;white-space:nowrap;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.28);color:inherit;transition:background .15s,opacity .15s;";
-      var editorBtnHtml = '<a id="k1c-sm-btn-editor" href="' + resolvedEdUrl + '" target="_blank" rel="noopener" title="' + resolvedEdUrl + '" style="' + btnBase + 'cursor:pointer;">' + smT.slots + '</a>';
+      // 2. Rechter Bereich: Zwei getrennte Buttons
+      var btnBase = "padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:600;line-height:1.2;white-space:nowrap;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.28);color:inherit;transition:background .15s,opacity .15s;";
+      var editorBtnHtml = '<button type="button" id="k1c-sm-btn-editor" style="' + btnBase + 'cursor:pointer;">' + smT.slots + '</button>';
       var spoolmanBtnHtml = isOnline
-        ? '<a id="k1c-sm-btn-web" href="' + spoolmanUrl + '" target="_blank" rel="noopener" title="' + spoolmanUrl + '" style="' + btnBase + 'cursor:pointer;">' + smT.openSm + '</a>'
-        : '<span id="k1c-sm-btn-web" title="' + smT.offlineHint + '" style="' + btnBase + 'opacity:0.4;cursor:not-allowed;pointer-events:none;">' + smT.openSm + '</span>';
+        ? '<button type="button" id="k1c-sm-btn-web" title="' + spoolmanUrl + '" style="' + btnBase + 'cursor:pointer;">' + smT.openSm + '</button>'
+        : '<button type="button" id="k1c-sm-btn-web" disabled title="' + smT.offlineHint + '" style="' + btnBase + 'opacity:0.4;cursor:not-allowed;pointer-events:none;">' + smT.openSm + '</button>';
 
       banner.innerHTML =
         statusHtml +
@@ -3097,14 +3074,21 @@ if (!window.__cfsHttpStartInterceptor) {
           editorBtnHtml +
           spoolmanBtnHtml +
         '</div>';
-      banner.onpointerdown = function (ev) {
-        var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
-        if (a && a.href) {
-          ev.stopPropagation();
-          ev.preventDefault();
-          window.open(a.href, "_blank", "noopener");
-        }
-      };
+
+      var edBtn = banner.querySelector("#k1c-sm-btn-editor");
+      if (edBtn) {
+        edBtn.onclick = function (e) {
+          e.stopPropagation();
+          window.open(baseUrl + "/", "_blank");
+        };
+      }
+      var webBtn = banner.querySelector("#k1c-sm-btn-web");
+      if (webBtn && isOnline) {
+        webBtn.onclick = function (e) {
+          e.stopPropagation();
+          window.open(spoolmanUrl, "_blank");
+        };
+      }
     } catch (e) {} finally { __smBannerBusy = false; }
   }
   window.__k1cTriggerSmBanner = updateMainsailSpoolmanBanner;
@@ -3146,8 +3130,18 @@ setInterval(function(){
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(d){
         var es = d && d.ext_spool;
-        var nextStr = (es && Number(es.spool_id) !== 0 && es.type)
-          ? JSON.stringify({ spool_id: Number(es.spool_id), vendor: es.brand || "", type: es.type || "", color: es.color || "", rem_g: Number(es.rem_g || 0) })
+        var esRawType = es && es.type ? String(es.type).trim() : "";
+        var esName = es && es.name ? String(es.name).trim() : "";
+        var esBaseType = esRawType.toUpperCase();
+        if (esBaseType) {
+          var mEs = esBaseType.match(/\b(PLA-CF|PETG-CF|PA-CF|PA6-CF|ABS-CF|ASA-CF|PET-CF|PPS-CF|PLA-SILK|PLA|PETG|ABS|ASA|TPU|PA|PC|PET|HIPS|PP|PVA|BVOH|PPS)\b/);
+          if (mEs) {
+            if (!esName && esBaseType !== mEs[1]) esName = esRawType;
+            esBaseType = mEs[1];
+          }
+        }
+        var nextStr = (es && Number(es.spool_id) !== 0 && esBaseType)
+          ? JSON.stringify({ spool_id: Number(es.spool_id), vendor: es.brand || "", type: esBaseType, name: esName, color: es.color || "", rem_g: Number(es.rem_g || 0) })
           : "";
         var curStr = window.localStorage.getItem("k1c_cfs_holder_cache") || "";
         // Keep a manual Spool Holder entry when Spoolman has no spool assigned.
