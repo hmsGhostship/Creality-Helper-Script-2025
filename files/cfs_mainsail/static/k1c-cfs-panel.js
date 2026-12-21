@@ -2484,11 +2484,43 @@ if (!window.__cfsAutoMapPoller) {
       if (Number(st.awaiting) === 1 && st.filename) {
         const active = typeof window.__isCfsNexusActive !== "function" || await window.__isCfsNexusActive();
         if (!active) {
-          await fetch("/printer/gcode/script", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ script: [...(Array.isArray(cd.cmds) ? cd.cmds : []), "SAVE_VARIABLE VARIABLE=cfs_auto_map VALUE=0", "_CFS_CONFIRM_MAP"].join("\n") })
-          });
+          const gateMode = localStorage.getItem("cfs_auto_map_mode") || (localStorage.getItem("cfs_auto_map_modal") === "0" ? "mismatch" : "always");
+          if (gateMode === "off") {
+            await fetch("/printer/gcode/script", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ script: "_CFS_CONFIRM_MAP" })
+            });
+            return;
+          }
+          if (gateMode === "mismatch") {
+            try {
+              const mr = await fetch("/server/files/metadata?filename=" + encodeURIComponent(st.filename));
+              const mj = await mr.json();
+              const meta = mj.result || {};
+              const types = meta.filament_type ? String(meta.filament_type).replace(/[\[\]"]/g, "").split(/[;,]+/).map(x => x.trim().toUpperCase()).filter(Boolean) : [];
+              const usedArr = Array.isArray(meta.filament_used_g) ? meta.filament_used_g : [];
+              const activeCount = usedArr.length ? usedArr.filter(g => Number(g) > 0).length : Math.max(types.length, 1);
+              let ch = null; try { ch = JSON.parse(localStorage.getItem("k1c_cfs_holder_cache") || "null"); } catch (e) {}
+              const hType = String((ch && ch.type) || "").trim().toUpperCase();
+              const reqType = (types[0] || "").replace(/[^A-Z0-9]/g, "");
+              const extNorm = hType.replace(/[^A-Z0-9]/g, "");
+              const isSingleMatch = activeCount <= 1 && (!reqType || !extNorm || extNorm === "EXTERNAL" || reqType.startsWith(extNorm) || extNorm.startsWith(reqType));
+              if (isSingleMatch) {
+                window.__cfsAutoMapOpenFor = st.filename;
+                await fetch("/printer/gcode/script", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ script: "_CFS_CONFIRM_MAP" })
+                });
+                return;
+              }
+            } catch (e) {}
+          }
+          if (window.__cfsAutoMapOpenFor !== st.filename && typeof window.openMapAndPrintModal === "function") {
+            window.__cfsAutoMapOpenFor = st.filename;
+            window.openMapAndPrintModal(st.filename, true);
+          }
           return;
         }
         const onlyOnMismatch = localStorage.getItem("cfs_auto_map_modal") === "0";
