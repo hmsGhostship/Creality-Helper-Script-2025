@@ -1603,9 +1603,8 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
     sgText.textContent = trSg("sg_btn", "Shaper");
     sgBtn.appendChild(sgText);
     sgBtn.title = trSg("sg_title", "Input Shaper Resonance Graphs (X / Y)");
-    sgBtn.style.display = "none";
+    sgBtn.style.display = "";
     sgBtn.onclick = function () { openShaperGraphsModal(); };
-    fetch(window.location.protocol + "//" + window.location.hostname + ":7125/server/files/config/Helper-Script/restore_input_shapers.cfg").then(function (r) { if (r.ok) sgBtn.style.display = ""; }).catch(function () {});
 
     const mapBtn = document.createElement("button");
     mapBtn.type = "button";
