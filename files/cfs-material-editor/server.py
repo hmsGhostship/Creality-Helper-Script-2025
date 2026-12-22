@@ -544,6 +544,9 @@ def sync_all_targets(data):
             continue
         info = {"id": pid, "min_temp": int(b.get("minTemp", 190)), "max_temp": int(b.get("maxTemp", 260)), "pa": float(kv.get("pressure_advance", 0.04) or 0.04), "nozzle_temp": int(float(kv.get("nozzle_temperature", 220)))}
         mat_ids[pid] = dict(info, brand=brand, type=mtype, name=name)
+        pid6 = pid.zfill(6)
+        if pid6 != pid:
+            mat_ids[pid6] = dict(info, id=pid6, brand=brand, type=mtype, name=name)
         if brand not in brand_opts:
             brand_opts[brand] = {"options": ""}
             brands.append(brand)
