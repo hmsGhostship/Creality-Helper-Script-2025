@@ -90,3 +90,15 @@ To ensure **Send & Print** uploads trigger the automatic **`Map & Print`** dialo
    * **Fluidd:** `http://<printer-ip>:4408`
 4. Leave the **Device** field either **empty** (OrcaSlicer automatically mirrors the Hostname/IP URL above) or enter the exact same `:4409` / `:4408` URL so the embedded Device tab loads the web UI with `Map & Print`.
 5. Leave **API Key** empty and click **Test** -> **OK**.
+
+#### Option B: Offloaded Material Editor (Proxmox / Klipper Companion VM)
+
+If you run the **CFS Material Editor** offloaded on an external host/VM (e.g., Proxmox `klipper-companion`), you can bypass the double Wi-Fi hop over the printer for much faster G-code uploads while keeping **Map & Print** and the live Mainsail/Fluidd Device tab active:
+
+1. Select **Octo/Klipper** as **Host Type**.
+2. Under **Hostname, IP or URL**, enter the IP and port of your Companion Material Editor (`:8088`):
+   - **Upload Host:** `<companion-vm-ip>:8088` (e.g., `192.168.178.191:8088`)
+3. Under **Device** (Device UI URL), enter your printer's frontend URL (`:4409` or `:4408`):
+   - **Mainsail:** `http://<printer-ip>:4409`
+   - **Fluidd:** `http://<printer-ip>:4408`
+4. Leave **API Key** empty and click **Test** -> **OK**.
