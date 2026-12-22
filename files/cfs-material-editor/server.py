@@ -3,31 +3,23 @@ import threading
 
 import json, os, sqlite3, re as _re, urllib.request as _ureq, time
 
-_GATE_STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cfs_gate_state.json")
-_GATE_MODES = ("always", "mismatch", "off")
-
-def _load_gate_mode():
-    # "always": open Map & Print before every print; "mismatch": only when the
-    # loaded CFS-C filaments do not match the G-code; "off": never.
+_GATE_STATE_FILE = "/usr/data/printer_data/database/cfs_gate_state.json"
+def _load_gate_enabled():
     try:
         with open(_GATE_STATE_FILE, "r", encoding="utf-8") as f:
-            st = json.load(f)
-        if st.get("mode") in _GATE_MODES:
-            return st["mode"]
-        return "always" if st.get("enabled", True) else "mismatch"
+            return bool(json.load(f).get("enabled", True))
     except Exception:
-        return "always"
+        return True
 
-def _save_gate_mode(mode):
+def _save_gate_enabled(val):
     try:
         os.makedirs(os.path.dirname(_GATE_STATE_FILE), exist_ok=True)
         with open(_GATE_STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump({"mode": mode, "enabled": mode == "always"}, f)
+            json.dump({"enabled": bool(val)}, f)
     except Exception:
         pass
 
-_PENDING_ORCA_PRINT = {"filename": "", "mode": _load_gate_mode()}
-_PENDING_ORCA_PRINT["enabled"] = _PENDING_ORCA_PRINT["mode"] == "always"
+_PENDING_ORCA_PRINT = {"filename": "", "enabled": _load_gate_enabled()}
 _PENDING_UPLOAD_CMDS = {}
 
 
@@ -86,9 +78,12 @@ def _cfs_match_and_cmds(gcode_bytes):
                 reqs.append((t, _base_mat(m), c, float(g_req or 0.0)))
         if not reqs:
             return True, [], []
-        raw_boxes = _k1c_get_box_info()
-        if not raw_boxes:
+        con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
+        row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
+        con.close()
+        if not row:
             return False, []
+        raw_boxes = json.loads(row[0])
         sm_rem = {}
         try:
             if load_settings().get("spoolman_host"):
@@ -201,7 +196,7 @@ def _cfs_wait_meta_and_start(fn_path, cmds, slot_updates=None):
         enc = urllib.parse.quote(fn_path)
         for _ in range(45):
             try:
-                r = _ureq.urlopen(f"http://{K1C_IP}:{K1C_MR_PORT}/server/files/metadata?filename=" + enc, timeout=2.0)
+                r = _ureq.urlopen("http://localhost:" + "7126/server/files/metadata?filename=" + enc, timeout=2.0)
                 if r.status == 200:
                     break
             except Exception:
@@ -219,7 +214,7 @@ def _cfs_apply_cmds_to_klipper(cmds):
     try:
         script = "\n".join(cmds)
         req = _ureq.Request(
-            f"http://{K1C_IP}:{K1C_MR_PORT}/printer/gcode/script",
+            "http://127.0.0.1:7126/printer/gcode/script",
             data=json.dumps({"script": script}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST"
@@ -304,8 +299,8 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
     uploaded_name = ""
     should_intercept = _PENDING_ORCA_PRINT.get("enabled", True)
 
-    tmp_in = tempfile.NamedTemporaryFile(dir=WEB_ROOT, prefix=".cfs_up_in_", delete=False)
-    tmp_out = tempfile.NamedTemporaryFile(dir=WEB_ROOT, prefix=".cfs_up_out_", delete=False)
+    tmp_in = tempfile.NamedTemporaryFile(dir="/usr/data", prefix=".cfs_up_in_", delete=False)
+    tmp_out = tempfile.NamedTemporaryFile(dir="/usr/data", prefix=".cfs_up_out_", delete=False)
     in_path, out_path = tmp_in.name, tmp_out.name
     tmp_out.close()
     try:
@@ -387,7 +382,7 @@ def _forward_upload_no_autoprint(handler, target_path="/server/files/upload"):
             qs["print"] = ["false"]
         fwd_path = urlunsplit(("", "", sp.path or target_path, urlencode(qs, doseq=True), ""))
         out_sz = os.path.getsize(out_path)
-        conn = http.client.HTTPConnection(K1C_IP, K1C_MR_PORT, timeout=60)
+        conn = http.client.HTTPConnection("127.0.0.1", 7126, timeout=60)
         headers = {"Content-Length": str(out_sz)}
         if ctype:
             headers["Content-Type"] = ctype
@@ -435,42 +430,9 @@ import copy, json, os, shutil, tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from orca_defaults import ORCA_FIELD_SPECS, ORCA_TYPE_TEMPLATES, get_orca_defaults_for_type, normalize_orca_settings
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "material_database.json")
-ORCA_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "orca_profiles.json")
-def load_orca_db():
-    try:
-        return json.load(open(ORCA_DB_PATH, "r", encoding="utf-8")) if os.path.exists(ORCA_DB_PATH) else {}
-    except Exception:
-        return {}
-ORCA_BAK_PATH = ORCA_DB_PATH + ".bak"
-def save_orca_db(odb):
-    if os.path.exists(ORCA_DB_PATH):
-        shutil.copy2(ORCA_DB_PATH, ORCA_BAK_PATH)
-    tmp = ORCA_DB_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(odb, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, ORCA_DB_PATH)
+DB_PATH = "/usr/data/creality/gui/config/material_database.json"
 BACKUP_PATH = DB_PATH + ".bak"
 WEB_ROOT = os.path.dirname(os.path.abspath(__file__))
-def _load_printer_cfg():
-    try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "printer.json"), "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {"printer_ip": "192.168.178.58", "moonraker_port": 7126, "bridge_port": 8089}
-_PCFG = _load_printer_cfg()
-K1C_IP = str(_PCFG.get("printer_ip") or "192.168.178.58").strip()
-K1C_MR_PORT = int(_PCFG.get("moonraker_port") or 7126)
-K1C_BRIDGE_URL = f"http://{K1C_IP}:{int(_PCFG.get('bridge_port') or 8089)}"
-def _k1c_get_box_info():
-    try:
-        with _ureq.urlopen(K1C_BRIDGE_URL + "/box_info", timeout=2.0) as r:
-            d = json.loads(r.read().decode("utf-8"))
-            return d.get("box_info") or {}
-    except Exception:
-        return {}
-
 PORT = 8088
 
 PRESET_PACK_7 = [
@@ -566,15 +528,6 @@ def sync_all_targets(data):
     cfs_payload = dict(data)
     if isinstance(cfs_payload.get("result"), dict):
         cfs_payload["result"] = dict(cfs_payload["result"], list=cfs_list)
-    def _push_k1c(payload_obj):
-        if _is_printer_busy():
-            return
-        try:
-            req = _ureq.Request(K1C_BRIDGE_URL + "/sync_targets", data=json.dumps(payload_obj, separators=(",", ":")).encode("utf-8"), method="POST")
-            req.add_header("Content-Type", "application/json")
-            _ureq.urlopen(req, timeout=3.0)
-        except Exception:
-            pass
     for ap in APP_DB_PATHS:
         if os.path.exists(ap):
             if not os.path.exists(ap + ".bak"):
@@ -600,7 +553,6 @@ def sync_all_targets(data):
         brand_opts[brand][mtype][name] = info
         brand_opts[brand][mtype]["options"] += name + "\n"
     brand_opts["options"] = "\n".join(brands) + ("\n" if brands else "")
-    _push_k1c({"full_db": data, "cfs_payload": cfs_payload, "brand_opts": brand_opts, "mat_ids": mat_ids})
     for sdb in SQL_DBS:
         if os.path.exists(sdb):
             con = sqlite3.connect(sdb)
@@ -630,6 +582,128 @@ def _sm_req(u, path, method="GET", body=None):
     with _ureq.urlopen(r, timeout=8) as resp:
         raw = resp.read().decode("utf-8")
         return json.loads(raw) if raw else {}
+
+def _detect_sm_variant(name, chex):
+    nm = str(name or "").lower()
+    h = str(chex or "").strip().lstrip("#").upper()
+    if any(k in nm for k in ("transparent", "clear", "natur")): return "#E2E8F080"
+    if len(h) == 8 and int(h[6:8], 16) < 245: return "#E2E8F080"
+    if any(k in nm for k in ("-cf", "-gf", "carbon", "glass")): return "#334155"
+    if "glow" in nm: return "#86EFAC"
+    if any(k in nm for k in ("silk", "glossy")): return "#FDE68A"
+    if "matte" in nm: return "#64748B"
+    if any(k in nm for k in ("white", "weiß", "weiss")): return "#FFFFFF"
+    if len(h) >= 6:
+        try:
+            r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+            if r >= 235 and g >= 235 and b >= 235: return "#FFFFFF"
+        except Exception:
+            pass
+    return ""
+
+def _upsert_db_id_comment(cmt, pid):
+    import re
+    s = str(cmt or "").strip()
+    tag = f"Creality DB ID: {pid}"
+    if re.search(r"Creality DB ID:\s*\d{5}", s):
+        return re.sub(r"Creality DB ID:\s*\d{5}", tag, s)
+    return f"{s} | {tag}".strip(" |") if s else tag
+
+def _find_existing_db_id(db_list, brand, name, cmt, desired_variant=""):
+    import re
+    vm = load_variant_map()
+    existing_ids = {str(i.get("base", {}).get("id", "")).strip() for i in db_list}
+    def _matches_var(pid):
+        if not desired_variant: return True
+        return str(vm.get(pid, "")).upper().startswith(desired_variant[:7].upper())
+    def _norm_nm(s):
+        v = re.sub(r"\([^)]*\)", "", str(s or "")).strip().lower()
+        return re.sub(r"\s+", " ", v)
+    br_l = str(brand or "").strip().lower()
+    nm_l = _norm_nm(name)
+    if br_l == "creality":
+        for it in db_list:
+            b, kv = it.get("base", {}), it.get("kvParam", {})
+            pid = str(b.get("id", "")).strip()
+            ibr = str(b.get("brand") or kv.get("filament_vendor") or "").strip().lower()
+            inm = _norm_nm(b.get("name") or "")
+            if ibr == "creality" and (nm_l == inm or nm_l in inm or inm in nm_l): return pid
+        return "01001"
+    m_id = re.search(r"Creality DB ID:\s*(\d{5})", str(cmt or ""))
+    if m_id and m_id.group(1) in existing_ids and _matches_var(m_id.group(1)):
+        return m_id.group(1)
+    for it in db_list:
+        b, kv = it.get("base", {}), it.get("kvParam", {})
+        pid = str(b.get("id", "")).strip()
+        ibr = str(b.get("brand") or kv.get("filament_vendor") or "").strip().lower()
+        inm = _norm_nm(b.get("name") or "")
+        if br_l == ibr and nm_l == inm and _matches_var(pid): return pid
+    return ""
+
+def spoolman_import_preview(body=None):
+    u = _sm_url(load_settings(), body)
+    db_list = load_db().get("result", {}).get("list", [])
+    out = []
+    for f in _sm_req(u, "/filament"):
+        br = str((f.get("vendor") or {}).get("name") or "Generic").strip()
+        nm = str(f.get("name") or "PLA").strip()
+        chex = str(f.get("color_hex") or "").strip().lstrip("#").upper()
+        color = _detect_sm_variant(nm, chex)
+        linked_id = _find_existing_db_id(db_list, br, nm, f.get("comment"), color)
+        out.append({"sm_id": f.get("id"), "brand": br, "name": nm, "type": str(f.get("material") or "PLA").strip(),
+                    "nozzle": int(float(f.get("settings_extruder_temp") or 215)), "bed": int(float(f.get("settings_bed_temp") or 60)),
+                    "density": float(f.get("density") or 1.24), "color": color, "linked_id": linked_id})
+    return out
+
+def import_from_spoolman(sm_ids=None, body=None):
+    import re
+    u = _sm_url(load_settings(), body)
+    sel = {int(x) for x in (sm_ids or []) if str(x).isdigit()}
+    if not sel: return {"imported": 0}
+    data = load_db()
+    items = data.get("result", {}).get("list", [])
+    tpl = next((i for i in items if i.get("base", {}).get("id") == "01001"), items[0])
+    vm = load_variant_map()
+    st_cfg = load_settings()
+    imported = 0
+    for f in _sm_req(u, "/filament"):
+        fid = f.get("id")
+        if fid not in sel: continue
+        br = str((f.get("vendor") or {}).get("name") or "Generic").strip() or "Generic"
+        nm = str(f.get("name") or "PLA").strip() or "PLA"
+        raw_mtype = str(f.get("material") or "PLA").strip() or "PLA"
+        chk_str = f"{raw_mtype} {nm}".upper()
+        if not st_cfg.get("allow_cf") and re.search(r"-(CF|GF)\b|CARBON|GLASS", chk_str): continue
+        if not st_cfg.get("allow_glow") and re.search(r"\bGLOW\b", chk_str): continue
+        if not st_cfg.get("allow_soft") and re.search(r"\b(TPU|TPE)\b", chk_str): continue
+        chex = str(f.get("color_hex") or "").strip().lstrip("#").upper()
+        color = _detect_sm_variant(nm, chex)
+        cmt = str(f.get("comment") or "")
+        if _find_existing_db_id(items, br, nm, cmt, color) or br.lower() == "creality": continue
+        pid = _next_custom_id(raw_mtype, items)
+        noz = str(int(float(f.get("settings_extruder_temp") or 215)))
+        bed = str(int(float(f.get("settings_bed_temp") or 60)))
+        dens = float(f.get("density") or 1.24)
+        if color: vm[pid] = color
+        entry = build_entry(tpl, pid, br, nm, _normalize_base_mtype(raw_mtype), noz, noz, bed, "15", dens, 55, 6)
+        items.append(entry)
+        mark_pending(pid)
+        imported += 1
+        new_cmt = _upsert_db_id_comment(cmt, pid)
+        if new_cmt != cmt.strip():
+            try: _sm_req(u, f"/filament/{fid}", "PATCH", {"comment": new_cmt})
+            except Exception: pass
+        try:
+            for sp in _sm_req(u, "/spool"):
+                if (sp.get("filament") or {}).get("id") == fid:
+                    sc = str(sp.get("comment") or "").strip()
+                    new_sc = _upsert_db_id_comment(sc, pid)
+                    if new_sc != sc: _sm_req(u, f"/spool/{sp.get('id')}", "PATCH", {"comment": new_sc})
+        except Exception: pass
+    save_variant_map(vm)
+    save_db(data)
+    sync_all_targets(data)
+    return {"imported": imported}
 
 def spoolman_preview(body=None):
     u = _sm_url(load_settings(), body)
@@ -780,7 +854,7 @@ def delete_from_spoolman(brand, name, pid="", body=None):
             deleted += 1
     return {"deleted": deleted}
 
-PENDING_FILE = os.path.join(WEB_ROOT, "pending_ids.json")
+PENDING_FILE = "/tmp/cfs_editor_pending.json"
 
 def get_pending():
     if os.path.exists(PENDING_FILE):
@@ -793,7 +867,7 @@ def get_pending():
 
 def _is_printer_busy():
     try:
-        mr_url = f"http://{K1C_IP}:{K1C_MR_PORT}/printer/objects/query?print_stats"
+        mr_url = "http://" + "127.0.0.1" + ":7126/printer/objects/query?print_stats"
         req = _ureq.Request(mr_url)
         with _ureq.urlopen(req, timeout=1.5) as r:
             d = json.loads(r.read().decode("utf-8", "ignore"))
@@ -821,50 +895,11 @@ def _set_auto_restart_queued(flag):
     except Exception:
         pass
 
-SNAPSHOT_FILE = os.path.join(WEB_ROOT, "active_snapshot.json")
-
-def _build_db_snapshot():
-    snap = {}
-    for it in load_db().get("result", {}).get("list", []):
-        pid = str((it.get("base") or {}).get("id", "")).strip()
-        if pid:
-            snap[pid] = json.dumps(it, sort_keys=True, ensure_ascii=False)
-    return snap
-
-def _save_active_snapshot():
-    try:
-        with open(SNAPSHOT_FILE, "w", encoding="utf-8") as f:
-            json.dump(_build_db_snapshot(), f, ensure_ascii=False)
-    except Exception:
-        pass
-
-def _load_active_snapshot():
-    if not os.path.exists(SNAPSHOT_FILE):
-        _save_active_snapshot()
-    try:
-        return json.load(open(SNAPSHOT_FILE, "r", encoding="utf-8"))
-    except Exception:
-        return {}
-
-def clear_pending():
-    try:
-        with open(PENDING_FILE, 'w', encoding='utf-8') as f: json.dump([], f)
-    except Exception: pass
-
 def _restart_nexusp_now():
-    try:
-        req = _ureq.Request(K1C_BRIDGE_URL + "/restart_nexusp", data=b"{}", method="POST")
-        req.add_header("Content-Type", "application/json")
-        _ureq.urlopen(req, timeout=4.0)
-    except Exception:
-        pass
+    subprocess.Popen(["/usr/apps/etc/init.d/CS56nexusp_service", "restart"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     clear_pending()
-    _save_active_snapshot()
 
 def _handle_material_change_restart():
-    if not get_pending():
-        _set_auto_restart_queued(False)
-        return "unchanged"
     if _is_printer_busy():
         if load_settings().get("auto_restart_cfs", True):
             _set_auto_restart_queued(True)
@@ -877,23 +912,11 @@ def _handle_material_change_restart():
 
 def mark_pending(ids):
     cur = get_pending()
-    snap = _load_active_snapshot()
-    now_snap = _build_db_snapshot()
-    if not snap:
-        _save_active_snapshot()
-        snap = now_snap
     for i in ids:
-        pid = str(i or "").strip()
-        if not pid:
-            continue
-        if pid in snap and pid in now_snap and snap[pid] == now_snap[pid]:
-            cur.discard(pid)
-        else:
-            cur.add(pid)
+        if i:
+            cur.add(str(i))
     with open(PENDING_FILE, "w", encoding="utf-8") as f:
         json.dump(sorted(cur), f)
-
-
 
 def load_settings():
     cfg = dict(DEFAULT_SETTINGS)
@@ -951,8 +974,8 @@ def _sync_spoolman_nav(cfg):
                 lan_ip = ln.split()[1].split("/")[0]
                 break
         if lan_ip:
-            mr_port = 7126
-            mr_base = f"http://{K1C_IP}:{K1C_MR_PORT}/server/database/item"
+            mr_port = 7126 if os.path.exists("/usr/apps/etc/init.d/CS56nexusp_service") or os.path.exists("/usr/apps/etc/init.d/S56nexusp_service") else 7125
+            mr_base = f"http://127.0.0.1:{mr_port}/server/database/item"
             cur_entries = []
             try:
                 r = _ureq.urlopen(f"{mr_base}?namespace=mainsail&key=navigation", timeout=2)
@@ -980,6 +1003,19 @@ def save_settings(cfg):
     threading.Thread(target=lambda: (_sync_spoolman_nav(data), sync_all_targets(load_db())), daemon=True).start()
     return data
 
+VARIANT_MAP_PATH = os.path.join(WEB_ROOT, "variant_map.json")
+def load_variant_map():
+    try:
+        return json.load(open(VARIANT_MAP_PATH, "r", encoding="utf-8")) if os.path.exists(VARIANT_MAP_PATH) else {}
+    except Exception:
+        return {}
+def save_variant_map(vm):
+    try:
+        with open(VARIANT_MAP_PATH, "w", encoding="utf-8") as f:
+            json.dump(vm, f, indent=2)
+    except Exception:
+        pass
+
 def load_db():
     with open(DB_PATH, "r", encoding="utf-8") as f:
         return json.load(f)
@@ -996,13 +1032,13 @@ def save_db(data):
     fd, tmp_path = tempfile.mkstemp(prefix=".matdb_", suffix=".tmp", dir=os.path.dirname(DB_PATH))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+            json.dump(data, f, ensure_ascii=False, indent=2)
         os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, DB_PATH)
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
-    threading.Timer(0.8, sync_all_targets, args=(data,)).start()
+    sync_all_targets(data)
 
 def build_entry(tpl, pid, brand, name, mtype, t_nozzle, t_init, t_bed, mvol, dens=1.24, dry_t=55, dry_h=6):
     entry = copy.deepcopy(tpl)
@@ -1020,8 +1056,6 @@ def build_entry(tpl, pid, brand, name, mtype, t_nozzle, t_init, t_bed, mvol, den
     return entry
 
 class Handler(BaseHTTPRequestHandler):
-    def address_string(self):
-        return self.client_address[0]
     def log_message(self, fmt, *args): pass
 
     def _send_json(self, code, payload):
@@ -1047,29 +1081,27 @@ class Handler(BaseHTTPRequestHandler):
         if urlparse(self.path).path == "/cfs-gate/slots":
             try:
                 try:
-                    _r = _ureq.urlopen(f"http://{K1C_IP}:{K1C_MR_PORT}/printer/objects/query?gcode_macro%20_LLL_WATCHER_STATE", timeout=0.6)
+                    _r = _ureq.urlopen("http://127.0.0.1:" + "7126/printer/objects/query?gcode_macro%20_LLL_WATCHER_STATE", timeout=0.6)
                     _jd = json.loads(_r.read().decode("utf-8", errors="ignore"))
                     if int((_jd.get("result", {}).get("status", {}).get("gcode_macro _LLL_WATCHER_STATE") or {}).get("nexusp_paused", 0)) == 1:
                         self._send_json(200, {"slots": [], "nexusp_paused": True})
                         return
                 except Exception:
                     pass
-                raw = _k1c_get_box_info()
-                id_to_mat = {str(it.get("base", {}).get("id", "")).strip(): str(it.get("base", {}).get("meterialType", "")).strip() for it in load_db().get("result", {}).get("list", [])}
+                con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
+                row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
+                con.close()
+                raw = json.loads(row[0]) if row else {}
                 out = []
-                for bid in sorted(k for k, v in raw.items() if isinstance(v, dict)):
+                for bid in sorted(raw.keys()):
                     bnum = bid.lstrip("T") or "1"
                     for idx, sl in enumerate(raw.get(bid, {}).get("list", [])):
-                        mtype = str(sl.get("type", "")).strip() or id_to_mat.get(str(sl.get("material_id", "")).strip().lstrip("0"), "") or id_to_mat.get(str(sl.get("material_id", "")).strip(), "")
-                        if sl.get("enable") == 1 and mtype:
+                        if sl.get("enable") == 1 and str(sl.get("type", "")).strip():
                             col = _cfs_color_to_hex(sl.get("color", "")) or "9CA3AF"
-                            out.append({"id": f"{bnum}{chr(65+idx)}", "mat": mtype, "col": f"#{col}", "nc": col})
+                            out.append({"id": f"{bnum}{chr(65+idx)}", "mat": str(sl.get("type", "")).strip(), "col": f"#{col}", "nc": col})
                 self._send_json(200, {"slots": out})
             except Exception as e:
                 self._send_json(200, {"slots": []})
-            return
-        if urlparse(self.path).path == "/cfs-gate/enabled":
-            self._send_json(200, {"mode": _PENDING_ORCA_PRINT.get("mode", "always"), "enabled": _PENDING_ORCA_PRINT.get("enabled", True)})
             return
         if urlparse(self.path).path == "/cfs-gate/pending":
             fn = _PENDING_ORCA_PRINT.get("filename", "")
@@ -1104,18 +1136,16 @@ class Handler(BaseHTTPRequestHandler):
                 for item in data.get("result", {}).get("list", []):
                     b, kv = item.get("base", {}), item.get("kvParam", {})
                     pid = str(b.get("id", ""))
-                    mtype = b.get("meterialType", "PLA")
-                    orca_cfg = normalize_orca_settings(mtype, load_orca_db().get(pid), item)
                     rows.append({
                         "id": pid, "brand": b.get("brand", ""), "name": b.get("name", ""),
-                        "type": mtype, "nozzle_temp": kv.get("nozzle_temperature", ""),
+                        "type": b.get("meterialType", ""), "nozzle_temp": kv.get("nozzle_temperature", ""),
                         "nozzle_init": kv.get("nozzle_temperature_initial_layer", kv.get("nozzle_temperature", "")),
                         "bed_temp": kv.get("textured_plate_temp", ""), "max_vol": kv.get("filament_max_volumetric_speed", ""),
+                        "color": str(load_variant_map().get(pid, "")),
                         "density": b.get("density", 1.24), "dry_temp": b.get("dryingTemp", 55),
-                        "dry_time": b.get("dryingTime", 6), "custom": _is_custom_id(pid), "pending": pid in get_pending(),
-                        "orca": orca_cfg
+                        "dry_time": b.get("dryingTime", 6), "custom": _is_custom_id(pid), "pending": pid in get_pending()
                     })
-                self._send_json(200, {"ok": True, "has_backup": os.path.exists(BACKUP_PATH), "pending_count": len(get_pending()), "auto_restart_queued": _get_auto_restart_queued(), "settings": load_settings(), "orca_specs": ORCA_FIELD_SPECS, "orca_templates": ORCA_TYPE_TEMPLATES, "items": rows})
+                self._send_json(200, {"ok": True, "has_backup": os.path.exists(BACKUP_PATH), "pending_count": len(get_pending()), "auto_restart_queued": _get_auto_restart_queued(), "settings": load_settings(), "items": rows})
             except Exception as e:
                 self._send_json(500, {"ok": False, "error": str(e)})
             return
@@ -1142,64 +1172,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-            return
-        if p == "/api/download_link_bat":
-            st = load_settings()
-            unc = (st.get("orca_win_unc") or "\\\\192.168.178.40\\Media\\OrcaSlicer_Filaments").strip()
-            bat = (
-                "@echo off\r\n"
-                "setlocal EnableDelayedExpansion\r\n"
-                "net session >nul 2>&1 || (powershell -Command \"Start-Process '%~f0' -Verb RunAs\" & exit /b)\r\n"
-                f"set \"TARGET={unc}\"\r\n"
-                ":checkorca\r\n"
-                "tasklist /FI \"IMAGENAME eq orca-slicer.exe\" 2>NUL | find /I \"orca-slicer.exe\" >NUL\r\n"
-                "if %errorlevel%==0 (echo [WARNUNG] OrcaSlicer laeuft noch! Bitte zuerst schliessen. & pause & goto checkorca)\r\n"
-                "if not exist \"%TARGET%\" (echo [FEHLER] Netzwerkordner %TARGET% nicht erreichbar! & pause & exit /b 1)\r\n"
-                "for /d %%D in (\"%APPDATA%\\OrcaSlicer\\user\\*\") do (\r\n"
-                "  if /I not \"%%~nxD\"==\"default\" (\r\n"
-                "    set \"FIL=%%D\\filament\"\r\n"
-                "    if exist \"!FIL!\" (fsutil reparsepoint query \"!FIL!\" >nul 2>&1 && rmdir \"!FIL!\" || (xcopy \"!FIL!\\*\" \"%TARGET%\\\" /E /I /Y /Q >nul & rmdir /S /Q \"!FIL!\"))\r\n"
-                "    mklink /D \"!FIL!\" \"%TARGET%\"\r\n"
-                "  )\r\n"
-                ")\r\n"
-                "echo Fertig! OrcaSlicer nutzt jetzt den Netzwerk-Ordner.\r\n"
-                "pause\r\n"
-            ).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Disposition", "attachment; filename=Link_Orca_Network_Share.bat")
-            self.send_header("Content-Length", str(len(bat)))
-            self.end_headers()
-            self.wfile.write(bat)
-            return
-        if p == "/api/orca_net_check":
-            from urllib.parse import parse_qs
-            q = parse_qs(urlparse(self.path).query)
-            nd = (q.get("dir", [""])[0] or load_settings().get("orca_net_dir") or "").strip()
-            ok = bool(nd and os.path.isdir(nd) and os.access(nd, os.R_OK | os.W_OK))
-            cnt = len([f for f in os.listdir(nd) if f.lower().endswith(".json")]) if ok else 0
-            self._send_json(200, {"ok": ok, "dir": nd, "count": cnt})
-            return
-        if p == "/api/orca_net_files":
-            import re
-            st = load_settings()
-            nd = (st.get("orca_net_dir") or "").strip()
-            if not nd or not os.path.isdir(nd):
-                self._send_json(200, {"ok": False, "error": "Network folder not found", "files": []})
-                return
-            out = []
-            for fn in sorted(os.listdir(nd)):
-                if not fn.lower().endswith(".json"):
-                    continue
-                if re.search(r"_\d{14}\.json$", fn, re.I) or re.match(r"^[0-9a-f]{8}-[0-9a-f]{4}-", fn, re.I):
-                    continue
-                fp = os.path.join(nd, fn)
-                if os.path.isfile(fp):
-                    try:
-                        out.append({"filename": fn, "content": open(fp, "r", encoding="utf-8-sig").read()})
-                    except Exception:
-                        pass
-            self._send_json(200, {"ok": True, "dir": nd, "files": out})
             return
         if p == "/api/export_orca_json":
             import re
@@ -1238,18 +1210,18 @@ class Handler(BaseHTTPRequestHandler):
                 mvol = str(kv.get("filament_max_volumetric_speed") or "15")
                 dens = str(b.get("density") or "1.24")
                 disp = name if name.lower().startswith(brand.lower() + " ") else f"{brand} {name}".strip()
-                ocfg = normalize_orca_settings(mtype, load_orca_db().get(pid), it)
                 orca_json = {
                     "type": "filament", "name": disp, "filament_settings_id": [disp],
                     "from": "User", "instantiation": "true",
                     "inherits": f"Creality Generic {inh_t}", "filament_id": pid,
                     "compatible_printers": [],
                     "filament_type": [base_t], "filament_vendor": [brand],
+                    "nozzle_temperature": [noz], "nozzle_temperature_initial_layer": [ini],
+                    "textured_plate_temp": [bed], "textured_plate_temp_initial_layer": [bed],
+                    "hot_plate_temp": [bed], "hot_plate_temp_initial_layer": [bed],
+                    "filament_max_volumetric_speed": [mvol], "filament_density": [dens],
                     "version": "2.2.0.0"
                 }
-                for ok_k, ok_v in ocfg.items():
-                    if ok_k not in ("type", "name", "from", "instantiation", "inherits", "filament_id", "compatible_printers", "version", "filament_type", "filament_vendor"):
-                        orca_json[ok_k] = [str(ok_v)]
                 safe_fn = re.sub(r'[\\/:*?"<>|]+', "_", f"{disp} ({pid}).json")
                 files_out.append({"filename": safe_fn, "content": json.dumps(orca_json, indent=2, ensure_ascii=False)})
             self._send_json(200, {"ok": True, "files": files_out})
@@ -1411,13 +1383,9 @@ class Handler(BaseHTTPRequestHandler):
         if _pp == "/cfs-gate/enabled":
             cl = int(self.headers.get("Content-Length", "0") or "0")
             body = json.loads(self.rfile.read(cl).decode("utf-8") or "{}")
-            mode = body.get("mode")
-            if mode not in _GATE_MODES:
-                mode = "always" if body.get("enabled", True) else "mismatch"
-            _PENDING_ORCA_PRINT["mode"] = mode
-            _PENDING_ORCA_PRINT["enabled"] = mode == "always"
-            _save_gate_mode(mode)
-            self._send_json(200, {"ok": True, "mode": mode, "enabled": _PENDING_ORCA_PRINT["enabled"]})
+            _PENDING_ORCA_PRINT["enabled"] = bool(body.get("enabled", True))
+            _save_gate_enabled(_PENDING_ORCA_PRINT["enabled"])
+            self._send_json(200, {"ok": True, "enabled": _PENDING_ORCA_PRINT["enabled"]})
             return
         p = urlparse(self.path).path
         length = int(self.headers.get("Content-Length", 0))
@@ -1428,44 +1396,32 @@ class Handler(BaseHTTPRequestHandler):
             tpl = next((i for i in items if i.get("base", {}).get("id") == "01001"), items)
             if p == "/api/save":
                 pid = str(body.get("id", "")).strip()
-                raw_mtype = str(body.get("type", "PLA")).strip() or "PLA"
                 if not pid:
-                    pid = _next_custom_id(raw_mtype, items)
-                odb = load_orca_db()
-                orca_in = body.get("orca") if isinstance(body.get("orca"), dict) else {}
-                merged_orca = normalize_orca_settings(raw_mtype, {**odb.get(pid, {}), **orca_in})
-                merged_orca["nozzle_temperature"] = str(body.get("nozzle_temp", merged_orca.get("nozzle_temperature", 215)))
-                merged_orca["nozzle_temperature_initial_layer"] = str(body.get("nozzle_init", merged_orca.get("nozzle_temperature_initial_layer", 215)))
-                merged_orca["textured_plate_temp"] = str(body.get("bed_temp", merged_orca.get("textured_plate_temp", 60)))
-                merged_orca["textured_plate_temp_initial_layer"] = merged_orca["textured_plate_temp"]
-                merged_orca["filament_max_volumetric_speed"] = str(body.get("max_vol", merged_orca.get("filament_max_volumetric_speed", 15)))
-                if body.get("density") not in (None, ""):
-                    merged_orca["filament_density"] = str(body.get("density"))
-                odb[pid] = merged_orca
-                save_orca_db(odb)
-                dens_v = float(merged_orca.get("filament_density") or 1.24)
-                entry = build_entry(tpl, pid, (body.get("brand") or "").strip() or "Custom", (body.get("name") or "").strip() or raw_mtype, _normalize_base_mtype(raw_mtype),
-                                    merged_orca["nozzle_temperature"], merged_orca["nozzle_temperature_initial_layer"], merged_orca["textured_plate_temp"],
-                                    merged_orca["filament_max_volumetric_speed"], dens_v, body.get("dry_temp",55), body.get("dry_time",6))
-                if merged_orca.get("pressure_advance") not in (None, "", "nil"):
-                    entry["kvParam"]["pressure_advance"] = str(merged_orca["pressure_advance"])
+                    pid = _next_custom_id(body.get("type", "PLA"), items)
+                entry = build_entry(tpl, pid, (body.get("brand") or "").strip() or "Custom", (body.get("name") or "").strip() or body.get("type","Custom"), _normalize_base_mtype(body.get("type","PLA")),
+                                    body.get("nozzle_temp",215), body.get("nozzle_init",215), body.get("bed_temp",60),
+                                    body.get("max_vol",15), body.get("density",1.24), body.get("dry_temp",55), body.get("dry_time",6))
                 for idx, it in enumerate(items):
                     if str(it.get("base", {}).get("id", "")) == pid:
                         items[idx] = entry; break
                 else:
                     items.append(entry)
+                if "color" in body:
+                    vm = load_variant_map()
+                    cval = str(body.get("color") or "").strip()
+                    if cval: vm[pid] = cval
+                    else: vm.pop(pid, None)
+                    save_variant_map(vm)
                 save_db(data)
                 mark_pending((pid,))
+                sm_res = None
                 cfg_s = load_settings()
-                if cfg_s.get("spoolman_mode") in ("autopush", "autosync"):
-                    def _bg_sm_save(_pid=pid):
-                        try:
-                            if spoolman_online_status().get("online"):
-                                sync_to_spoolman([_pid])
-                        except Exception:
-                            pass
-                    threading.Timer(1.5, _bg_sm_save).start()
-                self._send_json(200, {"ok": True, "id": pid, "spoolman": {"queued": True}})
+                if cfg_s.get("spoolman_mode") in ("autopush", "autosync") and spoolman_online_status().get("online"):
+                    try:
+                        sm_res = full_sync_spoolman() if cfg_s.get("spoolman_mode") == "autosync" else sync_to_spoolman([pid])
+                    except Exception as _sme:
+                        sm_res = {"error": str(_sme)}
+                self._send_json(200, {"ok": True, "id": pid, "spoolman": sm_res})
             elif p == "/api/delete":
                 pid = str(body.get("id", "")).strip()
                 if not (_is_custom_id(pid)):
@@ -1483,38 +1439,6 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception as _sme:
                         sm_res = {"error": str(_sme)}
                 self._send_json(200, {"ok": True, "spoolman": sm_res})
-            elif p == "/api/revert":
-                rev_pid = str(body.get("id", "")).strip()
-                if rev_pid and os.path.exists(ORCA_BAK_PATH):
-                    try:
-                        obak = json.load(open(ORCA_BAK_PATH, "r", encoding="utf-8"))
-                        ocur = load_orca_db()
-                        if rev_pid in obak: ocur[rev_pid] = obak[rev_pid]
-                        else: ocur.pop(rev_pid, None)
-                        tmp_o = ORCA_DB_PATH + ".tmp"
-                        with open(tmp_o, "w", encoding="utf-8") as f: json.dump(ocur, f, ensure_ascii=False, indent=2)
-                        os.replace(tmp_o, ORCA_DB_PATH)
-                    except Exception: pass
-                pid = str(body.get("id", "")).strip()
-                snap = _load_active_snapshot()
-                if pid in snap:
-                    orig_item = json.loads(snap[pid])
-                    replaced = False
-                    for idx, it in enumerate(items):
-                        if str((it.get("base") or {}).get("id", "")).strip() == pid:
-                            items[idx] = orig_item
-                            replaced = True
-                            break
-                    if not replaced:
-                        items.append(orig_item)
-                else:
-                    data["result"]["list"] = [i for i in items if str((i.get("base") or {}).get("id", "")).strip() != pid]
-                save_db(data)
-                cur = get_pending()
-                cur.discard(pid)
-                with open(PENDING_FILE, "w", encoding="utf-8") as f:
-                    json.dump(sorted(cur), f)
-                self._send_json(200, {"ok": True})
             elif p == "/api/import_pack7":
                 sel_ids = [str(x) for x in (body.get("ids") or [r[0] for r in PRESET_PACK_7])]
                 existing = {str(i.get("base", {}).get("id", "")) for i in items}
@@ -1528,34 +1452,13 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception as _sme:
                         sm_res = {"error": str(_sme)}
                 self._send_json(200, {"ok": True, "added": added, "spoolman": sm_res})
-            elif p == "/api/orca_net_write":
-                st = load_settings()
-                nd = (st.get("orca_net_dir") or "").strip()
-                if not nd or not os.path.isdir(nd):
-                    self._send_json(400, {"ok": False, "error": "Network directory not available"})
-                    return
-                written = 0
-                for item in (body.get("files") or []):
-                    fn = os.path.basename(str(item.get("filename") or "").strip())
-                    if not fn.endswith(".json"):
-                        continue
-                    fp = os.path.join(nd, fn)
-                    with open(fp, "w", encoding="utf-8", newline="\n") as f:
-                        f.write(str(item.get("content") or ""))
-                    inf = fp[:-5] + ".info"
-                    if not os.path.exists(inf):
-                        with open(inf, "w", encoding="utf-8", newline="\n") as f:
-                            f.write("sync_info = \nuser_id = \nsetting_id = \nbase_id = \nupdated_time = 0\n")
-                    written += 1
-                self._send_json(200, {"ok": True, "written": written})
-                return
             elif p == "/api/import_orca":
                 files = body.get("files", [])
                 cfg_s = load_settings()
                 allow_cf = bool(body.get("allow_cf", False)) and bool(cfg_s.get("allow_cf", False))
                 allow_glow = bool(body.get("allow_glow", False)) and bool(cfg_s.get("allow_glow", False))
                 allow_soft = bool(body.get("allow_soft", False)) and bool(cfg_s.get("allow_soft", False))
-                added, updated, skipped_cf, changed_ids = 0, 0, [], []
+                added, updated, skipped_cf = 0, 0, []
                 def val(d, k, default):
                     v = d.get(k, default)
                     return next(iter(v)) if isinstance(v, list) and v else (v if v not in (None, "") else default)
@@ -1588,38 +1491,25 @@ class Handler(BaseHTTPRequestHandler):
                     full_name = raw_name or mtype
                     if full_name.lower().startswith(brand.lower() + " "):
                         full_name = full_name[len(brand)+1:].strip()
-                    m_id = re.search(r"\s*\((\d{5})\)\s*$", full_name)
-                    hint_id = m_id.group(1) if m_id else str(val(cfg, "filament_id", "")).strip()
-                    full_name = re.sub(r"\s*\(\d{5}\)\s*$", "", full_name).strip()
                     t_noz = val(cfg, "nozzle_temperature", "220")
                     t_ini = val(cfg, "nozzle_temperature_initial_layer", t_noz)
                     t_bed = val(cfg, "textured_plate_temp", val(cfg, "hot_plate_temp", "60"))
                     mvol = val(cfg, "filament_max_volumetric_speed", "15")
                     dens = val(cfg, "filament_density", "1.24")
                     dry_t = 80 if "ABS" in mtype.upper() or "ASA" in mtype.upper() else (65 if "PETG" in mtype.upper() else 50)
-                    match = next((it for it in items if hint_id and str(it.get("base",{}).get("id","")) == hint_id), None) or next((it for it in items if _is_custom_id(it.get("base", {}).get("id", "")) and it["base"].get("brand","").lower() == brand.lower() and it["base"].get("name","").lower() == full_name.lower()), None)
-                    odb = load_orca_db()
+                    match = next((it for it in items if _is_custom_id(it.get("base", {}).get("id", "")) and it["base"].get("brand","").lower() == brand.lower() and it["base"].get("name","").lower() == full_name.lower()), None)
                     if match:
-                        pid = str(match["base"]["id"])
+                        pid = match["base"]["id"]
                         idx = items.index(match)
-                        odb[pid] = normalize_orca_settings(mtype, {**odb.get(pid, {}), **cfg})
-                        save_orca_db(odb)
-                        new_entry = build_entry(tpl, pid, brand, full_name, _normalize_base_mtype(mtype), t_noz, t_ini, t_bed, mvol, dens, dry_t, 6)
-                        if new_entry != match:
-                            items[idx] = new_entry
-                            updated += 1
-                            changed_ids.append(str(pid))
+                        items[idx] = build_entry(tpl, pid, brand, full_name, mtype, t_noz, t_ini, t_bed, mvol, dens, dry_t, 6)
+                        updated += 1
                     else:
-                        pid = str(_next_custom_id(mtype, items))
-                        odb[pid] = normalize_orca_settings(mtype, cfg)
-                        save_orca_db(odb)
-                        items.append(build_entry(tpl, pid, brand, full_name, _normalize_base_mtype(mtype), t_noz, t_ini, t_bed, mvol, dens, dry_t, 6))
+                        pid = _next_custom_id(mtype, items)
+                        items.append(build_entry(tpl, pid, brand, full_name, mtype, t_noz, t_ini, t_bed, mvol, dens, dry_t, 6))
                         added += 1
-                        changed_ids.append(str(pid))
-                if changed_ids:
-                    save_db(data)
-                    mark_pending(tuple(changed_ids))
+                save_db(data)
                 cust_ids = [str(i.get("base", {}).get("id", "")) for i in items if _is_custom_id(i.get("base", {}).get("id", ""))]
+                mark_pending(tuple(cust_ids))
                 sm_res = None
                 if load_settings().get("spoolman_mode") in ("autopush", "autosync") and spoolman_online_status().get("online"):
                     try:
@@ -1658,6 +1548,10 @@ class Handler(BaseHTTPRequestHandler):
             elif p == "/api/spoolman_test":
                 info = _sm_req(_sm_url(load_settings(), body), "/info")
                 self._send_json(200, {"ok": True, "version": info.get("version", "ok")})
+            elif p == "/api/spoolman_import_preview":
+                self._send_json(200, {"ok": True, "items": spoolman_import_preview(body)})
+            elif p == "/api/spoolman_import":
+                self._send_json(200, {"ok": True, **import_from_spoolman(body.get("sm_ids"), body)})
             elif p == "/api/spoolman_preview":
                 self._send_json(200, {"ok": True, "items": spoolman_preview(body)})
             elif p == "/api/spoolman_sync":
@@ -1699,28 +1593,13 @@ def ensure_moonraker_spoolman(cfg=None):
         ntxt = _re.sub(r"\[spoolman\][\s\S]*?(?=\n\[|$)", blk, txt, 1) if "[spoolman]" in txt else txt.rstrip() + "\n\n" + blk + "\n"
     if ntxt != txt:
         open(MOONRAKER_CONF, "w").write(ntxt)
-        try: _ureq.urlopen(_ureq.Request(f"http://{K1C_IP}:{K1C_MR_PORT}/server/restart", data=b"{}", method="POST"), timeout=3)
+        try: _ureq.urlopen(_ureq.Request("http://localhost:7126/server/restart", data=b"{}", method="POST"), timeout=3)
         except Exception: pass
 
 
 def _auto_match_spool_for_slot(sl, spools):
     if not spools:
         return None
-    raw_rfid = str(sl.get("rfid") or "").strip().upper()
-    sl_sn = raw_rfid[28:34] if len(raw_rfid) >= 34 else ""
-    sl_res = raw_rfid[34:40] if len(raw_rfid) >= 40 else ""
-    # 0a. Selbst geschriebener Tag mit direkter Spoolman-Signatur (534D00)
-    if sl_res == "534D00" and sl_sn.isdigit():
-        sm_sid = int(sl_sn)
-        if any(sp.get("id") == sm_sid for sp in spools):
-            return sm_sid
-    # 0b. Original-Creality-Tag: Eindeutige Zuordnung ueber Tag-Seriennummer in Spoolman lot_nr
-    if sl_sn and sl_sn != "000000" and sl_res != "534D00":
-        for sp in spools:
-            lot = str(sp.get("lot_nr") or "").strip().upper()
-            com = str(sp.get("comment") or "").upper()
-            if lot == sl_sn or f"SN:{sl_sn}" in com or f"SERIAL:{sl_sn}" in com:
-                return sp.get("id")
     sl_id = str(sl.get("id") or sl.get("material_id") or "").strip()
     sl_type = _re.sub(r"[^A-Z0-9]", "", str(sl.get("type") or "").upper())
     sl_brand = str(sl.get("brand") or sl.get("vender") or "").strip().lower()
@@ -1766,7 +1645,7 @@ def _auto_match_spool_for_slot(sl, spools):
             near = []
             for sp in cands:
                 b = _rgb(sp.get("_hex") or "")
-                if b and abs(a[0]-b[0])<=22 and abs(a[1]-b[1])<=22 and abs(a[2]-b[2])<=22:
+                if b and abs(a[0]-b[0])<=35 and abs(a[1]-b[1])<=35 and abs(a[2]-b[2])<=35:
                     near.append(sp)
             if near:
                 return _pick_best(near)
@@ -1782,12 +1661,19 @@ def _fetch_enriched_spools(cfg):
         out.append(sp)
     return out
 
-EXT_SPOOL_FILE = os.path.join(WEB_ROOT, "ext_spool_state.json")
+EXT_SPOOL_FILE = "/usr/data/printer_data/database/ext_spool_state.json"
 def _load_cfs_box_slots():
+    import sqlite3
+    dbp = "/usr/data/printer_data/database/nexusp-sql.db"
+    if not os.path.exists(dbp):
+        return []
     try:
-        raw = _k1c_get_box_info()
-        if not raw:
+        con = sqlite3.connect(dbp, timeout=2.0)
+        row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
+        con.close()
+        if not row or not row[0]:
             return []
+        raw = json.loads(row[0])
         lst = ((raw.get("T1") or {}).get("list")) or []
         letters = ["1A", "1B", "1C", "1D"]
         out = []
@@ -1831,9 +1717,9 @@ def _load_ext_spool():
     return {"spool_id": 0, "brand": "", "type": "", "color": "", "rem_g": 0}
 
 def _is_lll_plus_detected():
-    for port in (7126,):
+    for port in (7126, 7125):
         try:
-            qr = _ureq.urlopen(f"http://192.168.178.58:{port}/printer/objects/query?filament_switch_sensor%20lll_plus_sensor", timeout=1.5)
+            qr = _ureq.urlopen(f"http://127.0.0.1:{port}/printer/objects/query?filament_switch_sensor%20lll_plus_sensor", timeout=1.5)
             qd = json.loads(qr.read().decode("utf-8", "ignore"))
             st = (((qd.get("result") or {}).get("status") or {}).get("filament_switch_sensor lll_plus_sensor") or {})
             if "filament_detected" in st:
@@ -1863,7 +1749,10 @@ def get_spoolman_slots_state():
     smap = cfg.get("spoolman_slot_map") or {}
     slots, spools = [], []
     try:
-        raw = _k1c_get_box_info()
+        con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
+        row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
+        con.close()
+        raw = json.loads(next(iter(row))) if row else {}
         for bid in sorted(raw):
             bn = bid.lstrip("T") or "1"
             for i, sl in enumerate(raw.get(bid, {}).get("list", [])):
@@ -1879,7 +1768,10 @@ def get_spoolman_slots_state():
             loc = str(sp.get("location") or f.get("location") or "").strip()
             loc_s = f" [{loc}]" if loc else ""
             spools.append({"id": sp.get("id"), "label": f"#{sp.get('id')} {(f.get('vendor') or {}).get('name','')} {f.get('name','')}{rem_s}{loc_s}".strip()})
-        raw_box = _k1c_get_box_info()
+        con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
+        row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
+        con.close()
+        raw_box = json.loads(next(iter(row))) if row else {}
         for s_item in slots:
             sid = s_item["slot"]
             if smap.get(sid):
@@ -1905,7 +1797,10 @@ def get_spoolman_slots_state():
 
 def _active_slot():
     try:
-        raw = _k1c_get_box_info()
+        con = sqlite3.connect("/usr/data/printer_data/database/nexusp-sql.db", timeout=1.5)
+        row = con.execute("SELECT value FROM namespace_store WHERE namespace='color_box' AND key='box_info'").fetchone()
+        con.close()
+        raw = json.loads(next(iter(row))) if row else {}
         for bid in sorted(raw):
             bn, bd = bid.lstrip("T") or "1", raw.get(bid) or {}
             fil = str(bd.get("filament") or "").strip().upper()
@@ -1976,9 +1871,8 @@ def _check_ext_spool_expiry(lll_det, lll_off_since):
 
 def _start_spoolman_slot_watcher():
     def _w():
-        ls, lm, lo, last_loc, lll_was_on, lll_off_since, tick = None, None, False, {}, False, 0.0, 0
+        ls, lm, lo, last_loc, lll_was_on, lll_off_since = None, None, False, {}, False, 0.0
         while True:
-            tick += 1
             try:
                 if _get_auto_restart_queued() and not _is_printer_busy():
                     _restart_nexusp_now()
@@ -1996,7 +1890,7 @@ def _start_spoolman_slot_watcher():
                     on = bool(spoolman_online_status(cfg).get("online"))
                     if on and not lo: _flush_q(cfg)
                     lo = on
-                    lll_det = lll_now
+                    lll_det = _is_lll_plus_detected()
                     ext_st = _load_ext_spool()
                     ext_sid = int(ext_st.get("spool_id") or 0)
                     sl = None if lll_det else _active_slot()
@@ -2007,18 +1901,17 @@ def _start_spoolman_slot_watcher():
                             m_sl = next((x for x in st_now.get("slots", []) if x.get("slot") == sl), {})
                             if str(m_sl.get("resolved_id") or "").isdigit():
                                 tid = int(m_sl["resolved_id"])
-                        if tick % 3 == 1:
-                            try:
-                                _sync_spool_locations(cfg, st_now, _fetch_enriched_spools(cfg), last_loc)
-                            except Exception:
-                                pass
+                        try:
+                            _sync_spool_locations(cfg, st_now, _fetch_enriched_spools(cfg), last_loc)
+                        except Exception:
+                            pass
                     if tid != ls:
-                        r = _ureq.Request(f"http://{K1C_IP}:{K1C_MR_PORT}/server/spoolman/spool_id", data=json.dumps({"spool_id": tid if tid else None}).encode(), method="POST")
+                        r = _ureq.Request("http://localhost:7126/server/spoolman/spool_id", data=json.dumps({"spool_id": tid if tid else None}).encode(), method="POST")
                         r.add_header("Content-Type", "application/json")
                         _ureq.urlopen(r, timeout=3).read()
                         ls = tid
                         ls = tid
-                    ps = json.loads(_ureq.urlopen(f"http://{K1C_IP}:{K1C_MR_PORT}/printer/objects/query?print_stats", timeout=2).read()).get("result",{}).get("status",{}).get("print_stats",{})
+                    ps = json.loads(_ureq.urlopen("http://localhost:7126/printer/objects/query?print_stats", timeout=2).read()).get("result",{}).get("status",{}).get("print_stats",{})
                     cm = float(ps.get("filament_used") or 0)
                     if ps.get("state") == "printing" and cm > 0:
                         if lm is not None and cm > lm and tid and not on:
@@ -2030,7 +1923,7 @@ def _start_spoolman_slot_watcher():
                         lm = None
                         if on: _flush_q(cfg)
             except Exception: pass
-            time.sleep(5)
+            time.sleep(2)
     threading.Thread(target=_w, daemon=True).start()
 
 def _ensure_presets_on_boot():
@@ -2051,24 +1944,7 @@ def _ensure_presets_on_boot():
 
 
 
-def _register_vm_url_on_k1c():
-    try:
-        import socket
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.connect((K1C_IP, 80))
-        my_ip = sock.getsockname()[0]
-        sock.close()
-        if not my_ip or my_ip.startswith("127."):
-            return
-        eurl = f"http://{my_ip}:{PORT}"
-        req = _ureq.Request(K1C_BRIDGE_URL + "/set_editor_url", data=json.dumps({"editor_url": eurl}).encode("utf-8"), method="POST")
-        req.add_header("Content-Type", "application/json")
-        _ureq.urlopen(req, timeout=3.0)
-    except Exception:
-        pass
-
 if __name__ == "__main__":
-    threading.Thread(target=_register_vm_url_on_k1c, daemon=True).start()
     _ensure_presets_on_boot()
     _sync_spoolman_nav(load_settings())
     ensure_moonraker_spoolman()
