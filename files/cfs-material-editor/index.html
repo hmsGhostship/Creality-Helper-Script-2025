@@ -112,7 +112,7 @@
 </div></div>
 <div id="rebootBanner" style="display:none;margin:10px 0;padding:10px 14px;border-radius:8px;background:#422006;border:1px solid #d97706;color:#fde68a;font-size:13px;align-items:center;justify-content:space-between;gap:12px">
   <span id="rebootBannerText">CFS service reload required to activate new profiles.</span>
-  <button id="btnReloadCfs" class="warn" onclick="reloadCfsService()">Reload CFS Service</button>
+  <div style="display:flex;gap:8px;align-items:center;flex-shrink:0"><button id="btnRevertAll" style="background:#78350f;border:1px solid #d97706;color:#fde68a;border-radius:6px;padding:6px 12px;cursor:pointer;font-weight:600" onclick="revertAllPending()"><span class="ico">↩️</span> <span data-i18n="Revert All">Revert All</span></button><button id="btnReloadCfs" class="warn" onclick="reloadCfsService()">Reload CFS Service</button></div>
 </div>
 <div id="setModal" class="modal"><div class="box">
   <h3>Editor Settings</h3>
@@ -403,7 +403,7 @@ function render(){
     <td><b>${x.brand}</b></td><td>${x.name}</td><td>${x.type}</td>
     <td>${_renderColorBadge(x.color)}</td>
     <td>${x.nozzle_temp}°C</td><td>${x.bed_temp}°C</td><td>${x.max_vol} mm³/s</td>
-    <td style="display:flex;gap:6px">
+    <td style="display:flex;gap:6px;white-space:nowrap;align-items:center">
       ${(x.custom||SETTINGS.allow_edit_stock)?`<button onclick="openEditById('${x.id}',false)">Edit</button>`:""}
       <button onclick="openEditById('${x.id}',true)">Clone</button>
       ${x.custom?`<button class="del" onclick="delItem('${x.id}')">Delete</button>`:''}

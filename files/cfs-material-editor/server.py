@@ -669,6 +669,7 @@ def import_from_spoolman(sm_ids=None, body=None):
     vm = load_variant_map()
     st_cfg = load_settings()
     imported = 0
+    imported_pids = []
     for f in _sm_req(u, "/filament"):
         fid = f.get("id")
         if fid not in sel: continue
@@ -692,6 +693,7 @@ def import_from_spoolman(sm_ids=None, body=None):
         items.append(entry)
         mark_pending(pid)
         imported += 1
+        imported_pids.append(pid)
         new_cmt = _upsert_db_id_comment(cmt, pid)
         if new_cmt != cmt.strip():
             try: _sm_req(u, f"/filament/{fid}", "PATCH", {"comment": new_cmt})
