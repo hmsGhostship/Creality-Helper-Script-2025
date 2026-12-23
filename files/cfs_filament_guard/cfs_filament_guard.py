@@ -10,9 +10,8 @@ MAT_DB_PATHS = [
 
 def cancel_klipper_print(reason):
     try:
-        msg = urllib.parse.quote(f"RESPOND TYPE=error MSG=\"{reason}\"
-CANCEL_PRINT")
-        urllib.request.urlopen(f"http://127.0.0{msg}", timeout=2.5).read()
+        msg = urllib.parse.quote(f'RESPOND TYPE=error MSG="{reason}"\nCANCEL_PRINT')
+        urllib.request.urlopen(f"http://127.0.0.1:7126/printer/gcode/script?script={msg}", timeout=2.5).read()
     except Exception:
         pass
 
