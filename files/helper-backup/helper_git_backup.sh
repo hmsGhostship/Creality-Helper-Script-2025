@@ -46,7 +46,7 @@ git commit -m "${COMMIT_MSG}"
 
 # THE SOLUTION: We force Git to load the printer's system-wide credential store.
 # This allows the script to automatically retrieve your token in the background!
-git config --local credential.helper store
+git config --local credential.helper "store --file=/usr/data/.gitconfig_storage/.git-credentials"
 
 # 3. FETCH & MERGE CHANGES FROM OTHERS (Pull)
 # --no-edit prevents the script from freezing when running in the background!
