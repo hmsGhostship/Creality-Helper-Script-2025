@@ -80,14 +80,28 @@ boot_check_and_start() {
   local i=0
   while [ "$i" -lt 60 ]; do
     [ -f /tmp/lll_boot_locked ] && exit 0
-    if [ -f /tmp/lll_boot_decided ]; then FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1; exit 0; fi
-    if query_sensor_true "lll_plus_sensor"; then
-      if is_cfs_slot_loaded; then touch /tmp/lll_boot_decided; FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1; exit 0; fi
-      touch /tmp/lll_boot_locked; exit 0
+    if [ -f /tmp/lll_boot_decided ]; then
+      FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
+      exit 0
     fi
-    if query_sensor_false "lll_plus_sensor"; then touch /tmp/lll_boot_decided; FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1; exit 0; fi
+    if query_sensor_true "lll_plus_sensor"; then
+      if is_cfs_slot_loaded; then
+        touch /tmp/lll_boot_decided
+        FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
+        exit 0
+      fi
+      touch /tmp/lll_boot_locked
+      exit 0
+    fi
+    if query_sensor_false "lll_plus_sensor"; then
+      touch /tmp/lll_boot_decided
+      FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
+      exit 0
+    fi
     sleep 1; i=$((i + 1))
   done
+  # Fallback nach Timeout: immer starten, sofern nicht explizit gesperrt
+  [ -f /tmp/lll_boot_locked ] || FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
 }
 
 function lll_nexusp_guard_message() {
