@@ -1,4 +1,4 @@
-#!/sh
+#!/bin/sh
 export GIT_CONFIG_GLOBAL=/usr/data/.gitconfig_storage/.gitconfig
 export PATH=/usr/bin:/usr/sbin:/bin:/sbin:/opt/bin:/opt/sbin
 
@@ -23,8 +23,8 @@ git config core.bigFileThreshold 1k
 git config pack.compression 0
 git config pack.depth 1
 git config pack.window 0
-git config pack.windowMemory "0"
-git config pack.packSizeLimit "0"
+git config pack.windowMemory "10m"
+git config pack.packSizeLimit "10m"
 git config http.postBuffer 5242880
 
 if [ -z "$(git status --porcelain)" ]; then
