@@ -81,6 +81,9 @@ function install_moonraker_nginx(){
         tar -xvf "$MOONRAKER_URL1" -C "$USR_DATA"
         echo -e "Info: Extracting Nginx files..."
         tar -xvf "$NGINX_URL" -C "$USR_DATA"
+		if [ -f "$USR_DATA/nginx/nginx/nginx.conf" ] && ! grep -q "^    access_log off;" "$USR_DATA/nginx/nginx/nginx.conf"; then
+          sed -i '/^http {/a\    access_log off;' "$USR_DATA/nginx/nginx/nginx.conf"
+        fi
         echo -e "Info: Copying services files..."
         if [ ! -f "$INITD_FOLDER"/S50nginx ]; then
           cp "$NGINX_SERVICE_URL" "$INITD_FOLDER"/S50nginx

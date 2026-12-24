@@ -19,22 +19,28 @@ cfs_message() {
 # used by the CFS-C panel and by the FLY-LLL Plus Safety System.
 CFS_PRINT_GUARD_SRC="/usr/data/helper-script/files/cfs_mainsail/klipper/cfs_print_guard.cfg"
 CFS_PRINT_GUARD_NAME="cfs_print_guard.cfg"
+CFS_SLOT_MAP_GUARD_SRC="/usr/data/helper-script/files/cfs_mainsail/klipper/cfs_slot_map_guard.cfg"
+CFS_SLOT_MAP_GUARD_NAME="cfs_slot_map_guard.cfg"
 
 ensure_cfs_print_guard() {
-  [ -f "$CFS_PRINT_GUARD_SRC" ] || return 0
   # Only with a CFS-C: without it BOX_ENABLE_CFS_PRINT / BOX_MODIFY_TN do not
   # exist and Klipper would refuse to rename them.
   [ "$model" = "K1_2025_CFS-C" ] || grep -q "box.cfg" "$PRINTER_CFG" 2>/dev/null || return 0
   mkdir -p "$HS_CONFIG_FOLDER"
-  cp -f "$CFS_PRINT_GUARD_SRC" "${HS_CONFIG_FOLDER}/${CFS_PRINT_GUARD_NAME}"
-  chmod 644 "${HS_CONFIG_FOLDER}/${CFS_PRINT_GUARD_NAME}"
-  if [ -f "$PRINTER_CFG" ] && ! grep -q "^\[include Helper-Script/${CFS_PRINT_GUARD_NAME}\]" "$PRINTER_CFG"; then
-    if grep -q "^[[:space:]]*#[[:space:]]*CreateDate:" "$PRINTER_CFG"; then
-      sed -i "/^[[:space:]]*#[[:space:]]*CreateDate:.*/a [include Helper-Script/${CFS_PRINT_GUARD_NAME}]" "$PRINTER_CFG"
-    else
-      sed -i "1a [include Helper-Script/${CFS_PRINT_GUARD_NAME}]" "$PRINTER_CFG"
+  for _pair in "${CFS_PRINT_GUARD_SRC}:${CFS_PRINT_GUARD_NAME}" "${CFS_SLOT_MAP_GUARD_SRC}:${CFS_SLOT_MAP_GUARD_NAME}"; do
+    _src="${_pair%%:*}"
+    _name="${_pair##*:}"
+    [ -f "$_src" ] || continue
+    cp -f "$_src" "${HS_CONFIG_FOLDER}/${_name}"
+    chmod 644 "${HS_CONFIG_FOLDER}/${_name}"
+    if [ -f "$PRINTER_CFG" ] && ! grep -q "^\[include Helper-Script/${_name}\]" "$PRINTER_CFG"; then
+      if grep -q "^[[:space:]]*#[[:space:]]*CreateDate:" "$PRINTER_CFG"; then
+        sed -i "/^[[:space:]]*#[[:space:]]*CreateDate:.*/a [include Helper-Script/${_name}]" "$PRINTER_CFG"
+      else
+        sed -i "1a [include Helper-Script/${_name}]" "$PRINTER_CFG"
+      fi
     fi
-  fi
+  done
   return 0
 }
 
@@ -44,8 +50,9 @@ remove_cfs_print_guard_if_unused() {
   [ -f "${HS_CONFIG_FOLDER}/.cfs_addon_mainsail" ] && return 0
   [ -f "${HS_CONFIG_FOLDER}/.cfs_addon_fluidd" ] && return 0
   grep -q "^\[include Helper-Script/cfs_lll_safety\.cfg\]" "$PRINTER_CFG" 2>/dev/null && return 0
-  rm -f "${HS_CONFIG_FOLDER}/${CFS_PRINT_GUARD_NAME}"
+  rm -f "${HS_CONFIG_FOLDER}/${CFS_PRINT_GUARD_NAME}" "${HS_CONFIG_FOLDER}/${CFS_SLOT_MAP_GUARD_NAME}"
   [ -f "$PRINTER_CFG" ] && sed -i "/^\[include Helper-Script\/cfs_print_guard\.cfg\]/d" "$PRINTER_CFG"
+  [ -f "$PRINTER_CFG" ] && sed -i "/^\[include Helper-Script\/cfs_slot_map_guard\.cfg\]/d" "$PRINTER_CFG"
   return 0
 }
 

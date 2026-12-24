@@ -33,9 +33,6 @@ function customize_menu_ui_k1_2025() {
   menu_option '12' 'Install' 'Kernel Wi-Fi DMA Fragmentation Guard'
   menu_option '13' 'Remove' 'Kernel Wi-Fi DMA Fragmentation Guard'
   hr
-  menu_option '14' 'Install' 'Klipper CPU Priority Boost'
-  menu_option '15' 'Remove' 'Klipper CPU Priority Boost'
-  hr
   inner_line
   hr
   bottom_menu_option 'b' 'Back to [Main Menu]' "${yellow}"
@@ -208,24 +205,6 @@ function customize_menu_k1_2025() {
           echo
         else
           run "remove_vm_frag_guard" "customize_menu_ui_k1_2025"
-        fi
-        ;;
-      14)
-        clear
-        if [ -f "/usr/apps/etc/init.d/S99klipper_prio" ]; then
-          error_msg "Klipper CPU Priority Boost is already installed!"
-          echo
-        else
-          run "install_klipper_prio" "customize_menu_ui_k1_2025"
-        fi
-        ;;
-      15)
-        clear
-        if [ ! -f "/usr/apps/etc/init.d/S99klipper_prio" ]; then
-          error_msg "Klipper CPU Priority Boost is not installed!"
-          echo
-        else
-          run "remove_klipper_prio" "customize_menu_ui_k1_2025"
         fi
         ;;
       B|b)
