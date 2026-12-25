@@ -677,9 +677,6 @@ def import_from_spoolman(sm_ids=None, body=None):
         nm = str(f.get("name") or "PLA").strip() or "PLA"
         raw_mtype = str(f.get("material") or "PLA").strip() or "PLA"
         chk_str = f"{raw_mtype} {nm}".upper()
-        if not st_cfg.get("allow_cf") and re.search(r"-(CF|GF)\b|CARBON|GLASS", chk_str): continue
-        if not st_cfg.get("allow_glow") and re.search(r"\bGLOW\b", chk_str): continue
-        if not st_cfg.get("allow_soft") and re.search(r"\b(TPU|TPE)\b", chk_str): continue
         chex = str(f.get("color_hex") or "").strip().lstrip("#").upper()
         color = _detect_sm_variant(nm, chex)
         cmt = str(f.get("comment") or "")
@@ -709,6 +706,16 @@ def import_from_spoolman(sm_ids=None, body=None):
     save_db(data)
     sync_all_targets(data)
     return {"imported": imported}
+
+def _norm_sm_key(vendor, name):
+    import re
+    v = str(vendor or "").strip().lower()
+    s = str(name or "").strip().lower()
+    s = re.sub(r"[()]+", " ", s)
+    s = re.sub(r"[-_/]+", " ", s)
+    s = re.sub(r"\b(high\s*speed|hyperspeed|hyper|rapid|fast)\b", "hs", s)
+    tokens = sorted(t for t in s.split() if t)
+    return (v, " ".join(tokens))
 
 def spoolman_preview(body=None):
     u = _sm_url(load_settings(), body)
@@ -1025,6 +1032,80 @@ def load_db():
     with open(DB_PATH, "r", encoding="utf-8") as f:
         return json.load(f)
 
+EXT_RFID_HOST = "192.168.178.194"
+EXT_RFID_PENDING_FILE = os.path.join(os.path.dirname(DB_PATH), "rfid_sync.pending")
+
+def _build_rfid_idmap(data):
+    lines = []
+    for it in (data.get("result") or {}).get("list", []):
+        b = it.get("base") if isinstance(it.get("base"), dict) else {}
+        fid = str(b.get("id") or "").strip()
+        br = str(b.get("brand") or "").strip()
+        nm = str(b.get("name") or "").strip()
+        if fid and nm:
+            lines.append(f"{fid}|{br}|{nm}")
+    return "\n".join(lines) + "\n"
+
+def _multipart_file_body(field, filename, content_bytes):
+    boundary = "----CFSExtRfidBoundary7MA4YWxkTrZu0gW"
+    head = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="{field}"; filename="{filename}"\r\n'
+        f"Content-Type: application/json\r\n\r\n"
+    ).encode("utf-8")
+    tail = f"\r\n--{boundary}--\r\n".encode("utf-8")
+    return boundary, head + content_bytes + tail
+
+def sync_ext_rfid_reader(data=None):
+    import urllib.request, urllib.parse
+    try:
+        if data is None:
+            with open(DB_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        raw_db = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        idmap_txt = _build_rfid_idmap(data)
+
+        # 1. /idmap aktualisieren
+        idmap_data = urllib.parse.urlencode({"map": idmap_txt}).encode("utf-8")
+        req1 = urllib.request.Request(
+            f"http://{EXT_RFID_HOST}/idmap",
+            data=idmap_data,
+            method="POST",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        with urllib.request.urlopen(req1, timeout=3) as r1:
+            r1.read()
+
+        # 2. /updatedb.html mit material_database.json aktualisieren
+        boundary, mp_body = _multipart_file_body("file", "material_database.json", raw_db)
+        req2 = urllib.request.Request(
+            f"http://{EXT_RFID_HOST}/updatedb.html",
+            data=mp_body,
+            method="POST",
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        with urllib.request.urlopen(req2, timeout=5) as r2:
+            r2.read()
+
+        if os.path.exists(EXT_RFID_PENDING_FILE):
+            os.remove(EXT_RFID_PENDING_FILE)
+        print(f"[EXT-RFID] Sync OK -> {EXT_RFID_HOST}")
+    except Exception as e:
+        try:
+            with open(EXT_RFID_PENDING_FILE, "w", encoding="utf-8") as pf:
+                pf.write("pending\n")
+        except Exception:
+            pass
+        print(f"[EXT-RFID] Reader offline/nicht erreichbar ({e}) -> rfid_sync.pending gesetzt")
+
+def _ext_rfid_pending_watcher():
+    while True:
+        __import__("time").sleep(60)
+        if os.path.exists(EXT_RFID_PENDING_FILE):
+            sync_ext_rfid_reader(None)
+
+threading.Thread(target=_ext_rfid_pending_watcher, daemon=True).start()
+
 def save_db(data):
     ensure_backup()
     try:
@@ -1044,6 +1125,7 @@ def save_db(data):
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
     sync_all_targets(data)
+    threading.Timer(1.5, sync_ext_rfid_reader, args=(data,)).start()
 
 def build_entry(tpl, pid, brand, name, mtype, t_nozzle, t_init, t_bed, mvol, dens=1.24, dry_t=55, dry_h=6):
     entry = copy.deepcopy(tpl)

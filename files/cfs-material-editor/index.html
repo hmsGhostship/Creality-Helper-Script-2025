@@ -191,7 +191,7 @@
     <div id="f_cfs_warn" style="display:none;padding:8px 10px;border:1px solid #b45309;border-radius:6px;font-size:12px;line-height:1.4"></div>
     <div class="grid">
       <label>ID (Auto)<input id="f_id" placeholder="04303" readonly style="opacity:0.75;cursor:not-allowed"></label>
-      <label>Material Type<select id="f_type" onchange="if(!document.getElementById('f_id').disabled){const nid=_calcNextTypeId(this.value);document.getElementById('f_id').value=nid;document.getElementById('f_id').placeholder=nid;}_updateCfsWarn(this.value);"><option>PLA</option><option>PLA+</option><option>PLA Pro</option><option>PLA Matte</option><option>PLA-Silk</option><option>PLA HighSpeed</option><option>PLA Tough</option><option>PLA Wood</option><option>PLA Marble</option><option>PLA Glow</option><option>PLA Transparent</option><option>PLA Aero</option><option>PLA-CF</option><option>PLA-GF</option><option>PETG</option><option>PETG+</option><option>PETG Pro</option><option>PETG Matte</option><option>PETG HighSpeed</option><option>PETG Transparent</option><option>PCTG</option><option>PETG-CF</option><option>PETG-GF</option><option>ABS</option><option>ABS+</option><option>ABS Pro</option><option>ABS HighSpeed</option><option>ABS-CF</option><option>ABS-GF</option><option>ASA</option><option>ASA HighSpeed</option><option>ASA-CF</option><option>ASA-GF</option><option>TPU</option><option>TPU 95A</option><option>TPU 85A</option><option>TPU 98A</option><option>TPU HighSpeed</option><option>TPE</option><option>PA</option><option>PA6</option><option>PA12</option><option>PAHT</option><option>PA-CF</option><option>PA6-CF</option><option>PA12-CF</option><option>PA-GF</option><option>PC</option><option>PC-ABS</option><option>PC-PBT</option><option>PC-CF</option><option>PET</option><option>PET-CF</option><option>HIPS</option><option>PP</option><option>PP-CF</option><option>PP-GF</option><option>PVA</option><option>BVOH</option><option>POM</option><option>PVB</option></select></label>
+      <label>Material Type<select id="f_type" onchange="if(!document.getElementById('f_id').disabled){const nid=_calcNextTypeId(this.value);document.getElementById('f_id').value=nid;document.getElementById('f_id').placeholder=nid;}_updateCfsWarn(this.value);_syncVariantProfileName(true);"><option>PLA</option><option>PLA+</option><option>PLA Pro</option><option>PLA Matte</option><option>PLA-Silk</option><option>PLA HighSpeed</option><option>PLA Tough</option><option>PLA Wood</option><option>PLA Marble</option><option>PLA Glow</option><option>PLA Transparent</option><option>PLA Aero</option><option>PLA-CF</option><option>PLA-GF</option><option>PETG</option><option>PETG+</option><option>PETG Pro</option><option>PETG Matte</option><option>PETG HighSpeed</option><option>PETG Transparent</option><option>PCTG</option><option>PETG-CF</option><option>PETG-GF</option><option>ABS</option><option>ABS+</option><option>ABS Pro</option><option>ABS HighSpeed</option><option>ABS-CF</option><option>ABS-GF</option><option>ASA</option><option>ASA HighSpeed</option><option>ASA-CF</option><option>ASA-GF</option><option>TPU</option><option>TPU 95A</option><option>TPU 85A</option><option>TPU 98A</option><option>TPU HighSpeed</option><option>TPE</option><option>PA</option><option>PA6</option><option>PA12</option><option>PAHT</option><option>PA-CF</option><option>PA6-CF</option><option>PA12-CF</option><option>PA-GF</option><option>PC</option><option>PC-ABS</option><option>PC-PBT</option><option>PC-CF</option><option>PET</option><option>PET-CF</option><option>HIPS</option><option>PP</option><option>PP-CF</option><option>PP-GF</option><option>PVA</option><option>BVOH</option><option>POM</option><option>PVB</option></select></label>
       <label>Brand / Vendor<input id="f_brand" placeholder="Sunlu"></label>
       <label>Profile Name<input id="f_name" placeholder="HighSpeed PLA"></label>
       <label>Nozzle (°C)<input id="f_noz" type="number" value="215"></label>
@@ -639,7 +639,42 @@ setInterval(refreshSpoolmanPill, 15000);
 <div id="dropOverlay" style="position:fixed;inset:0;background:rgba(15,23,42,.88);border:3px dashed #22c55e;z-index:9999;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;pointer-events:none"><div style="font-size:24px;font-weight:700;color:#4ade80">Drop OrcaSlicer JSON(s) or Folder here</div><div style="font-size:13px;color:#cbd5e1">Automatically detects filament profiles &amp; checks your CFS-C material permissions</div></div><div id="orcaImpModal" class="modal" style="z-index:900"><div class="box" style="max-width:740px;max-height:86vh;display:flex;flex-direction:column"><h3 style="margin:0 0 4px">Import from OrcaSlicer</h3><div id="orcaImpHint" style="font-size:12px;color:#9ca3af;margin-bottom:10px"></div><div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" onclick="toggleOrcaImpAll(true)">Select All Allowed</button><button type="button" onclick="toggleOrcaImpAll(false)">Select None</button></div><div id="orcaImpList" style="overflow-y:auto;border:1px solid #374151;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;max-height:50vh"></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" onclick="document.getElementById('orcaImpModal').classList.remove('open')">Cancel</button><button type="button" class="ok" onclick="confirmOrcaImport()">Import Selected</button></div></div></div><div id="orcaExpModal" class="modal" style="z-index:900"><div class="box" style="max-width:740px;max-height:86vh;display:flex;flex-direction:column"><h3 style="margin:0 0 4px">Export to OrcaSlicer (.json)</h3><div style="font-size:12px;color:#9ca3af;margin-bottom:10px">Downloads OrcaSlicer filament JSONs (including filament_id). In OrcaSlicer: <b>File &rarr; Import &rarr; Import Configs...</b></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap"><div style="display:flex;gap:8px"><button type="button" onclick="toggleOrcaExpAll(true)">Select All</button><button type="button" onclick="toggleOrcaExpAll(false)">Select None</button></div><label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;cursor:pointer"><input id="orcaExpStock" type="checkbox" onchange="renderOrcaExportList()"> Include stock profiles</label></div><div id="orcaExpList" style="overflow-y:auto;border:1px solid #374151;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;max-height:50vh"></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" onclick="document.getElementById('orcaExpModal').classList.remove('open')">Cancel</button><button type="button" class="ok" onclick="confirmOrcaExport()">Download OrcaSlicer Profiles (.json)</button></div></div></div>
 <input id="orcaDiffDir" type="file" webkitdirectory directory multiple style="display:none" onchange="runOrcaDiffFromFiles(this.files);this.value=''">
 <div id="orcaDiffModal" class="modal" style="z-index:910" onclick="if(event.target===this)this.classList.remove('open')"><div class="box" style="max-width:820px;max-height:88vh;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px"><h3 style="margin:0">OrcaSlicer &harr; K1C Profile Comparison</h3><button type="button" onclick="pickOrcaDiffDir()">Choose Orca Folder...</button></div><div id="orcaDiffPathBanner" style="font-size:12px;margin-bottom:8px"></div><div id="orcaDiffSummary" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:12px"></div><div id="orcaDiffList" style="overflow-y:auto;border:1px solid #374151;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;max-height:54vh"></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" onclick="document.getElementById('orcaDiffModal').classList.remove('open')">Close</button><button type="button" id="btnApplyOrcaDiff" class="ok" style="display:none" onclick="applySelectedOrcaDiffs()">Sync Selected to K1C</button></div></div></div>
-<script src="orca_sync.js?v=13"></script>
+<script src="orca_sync.js?v=13">
+function _syncVariantProfileName(forceType) {
+  const nameEl = document.getElementById('f_name');
+  const typeEl = document.getElementById('f_type');
+  const modeEl = document.getElementById('f_color_mode');
+  const titleEl = document.getElementById('mTitle');
+  if (!nameEl || !typeEl || !modeEl) return;
+  const isNew = titleEl && (titleEl.textContent.includes('New') || titleEl.textContent.includes('Neu'));
+  const tagMap = {
+    '#FFFFFF': 'White',
+    '#E2E8F080': 'Transparent',
+    '#FDE68A': 'Silk',
+    '#64748B': 'Matte',
+    '#86EFAC': 'Glow',
+    '#334155': 'CF/GF'
+  };
+  const tag = tagMap[modeEl.value] || '';
+  let baseType = (typeEl.value || 'PLA').trim();
+  const hsMatch = baseType.match(/^(.+?)\s+HighSpeed$/i);
+  if (hsMatch) baseType = `HighSpeed ${hsMatch[1]}`;
+  const buildName = (b) => (tag && !b.toLowerCase().includes(tag.toLowerCase())) ? `${b} (${tag})` : b;
+
+  if (isNew && (forceType || !nameEl.value.trim())) {
+    nameEl.value = buildName(baseType);
+    return;
+  }
+  let cur = (nameEl.value || '').trim();
+  for (const t of Object.values(tagMap)) {
+    const esc = t.replace('/', '\\/');
+    const reParen = new RegExp(`\\s*\\(${esc}\\)\\s*$`, 'i');
+    const rePlain = new RegExp(`\\s*\\b${esc}\\b\\s*$`, 'i');
+    cur = cur.replace(reParen, '').replace(rePlain, '').trim();
+  }
+  nameEl.value = buildName(cur || baseType);
+}
+</script>
 
 <div id="smImpModal" class="modal" onclick="if(event.target===this)closeSmImpModal()"><div class="box" style="max-width:680px">
   <h3 style="margin:0 0 6px 0">📥 Filamente aus Spoolman importieren</h3>
