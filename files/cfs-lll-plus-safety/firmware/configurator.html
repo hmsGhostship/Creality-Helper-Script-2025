@@ -191,15 +191,20 @@ $("btnFlashDfu").onclick = async () => {
     };
     await abortClr();
     await waitIdle();
-    log("Mass erasing STM32 flash...");
-    await dev.controlTransferOut({ requestType: "class", recipient: "interface", request: 1, value: 0, index: 0 }, new Uint8Array([0x41]));
-    await waitIdle();
     const setAddr = async (addr) => {
       await dev.controlTransferOut({ requestType: "class", recipient: "interface", request: 1, value: 0, index: 0 }, new Uint8Array([0x21, addr & 0xff, (addr >> 8) & 0xff, (addr >> 16) & 0xff, (addr >> 24) & 0xff]));
       await waitIdle();
     };
-    await setAddr(0x08000000);
+    const appBase = 0x08003000;
     const blkSize = 2048;
+    const pageCount = Math.ceil(fw.length / blkSize);
+    log("Erasing " + pageCount + " app pages starting at 0x08003000...");
+    for (let i = 0; i < pageCount; i++) {
+      const addr = appBase + i * blkSize;
+      await dev.controlTransferOut({ requestType: "class", recipient: "interface", request: 1, value: 0, index: 0 }, new Uint8Array([0x41, addr & 0xff, (addr >> 8) & 0xff, (addr >> 16) & 0xff, (addr >> 24) & 0xff]));
+      await waitIdle();
+    }
+    await setAddr(appBase);
     let blkNum = 2;
     for (let off = 0; off < fw.length; off += blkSize) {
       const chunk = fw.slice(off, off + blkSize);
@@ -207,7 +212,7 @@ $("btnFlashDfu").onclick = async () => {
       await waitIdle();
       log("Flashing... " + Math.min(100, Math.round(((off + chunk.length) / fw.length) * 100)) + "%");
     }
-    log("Flashing 100% complete! Jumping to application...");
+    log("Flashing 100% complete! Rebooting via bootloader...");
     await setAddr(0x08000000);
     await dev.controlTransferOut({ requestType: "class", recipient: "interface", request: 1, value: 0, index: 0 }, new Uint8Array(0));
     try { await waitIdle(); } catch (e) {}

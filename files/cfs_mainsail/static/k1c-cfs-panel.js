@@ -658,8 +658,10 @@
 
   function updateHumidity(humidity, temp) {
     if (!humidityLabelEl) return;
-    const humidityValue = humidity === null || humidity === undefined || humidity === "" ? "--" : Math.round(Number(humidity));
-    const tempValue = temp === null || temp === undefined || temp === "" ? "--" : Math.round(Number(temp));
+    if (humidity === null || humidity === undefined || humidity === "") return;
+    const humidityValue = Math.round(Number(humidity));
+    if (temp === null || temp === undefined || temp === "") return;
+    const tempValue = Math.round(Number(temp));
     humidityLabelEl.textContent = humidityValue + "%";
     if (tempLabelEl) {
       tempLabelEl.textContent = tempValue + "C";
@@ -729,32 +731,74 @@
         } catch (e) {}
         const targetTemp = purgeTemp || Number(slot.temp_max || slot.temp_min || (preset && preset.temp_max) || 240) || 240;
         if (action === "feed") {
+          pendingAction = {
+            type: "feed",
+            kind: "feed",
+            source: "holder",
+            targetSlot: slot.slot,
+            previousSelectedSlot: slot.slot,
+            startedAt: Date.now(),
+          };
+          actionSlot = slot.slot;
+          render(latestSlots, latestConnected);
           const gcode = [
             "RESPOND MSG=\"Spool Holder: Heating nozzle to " + targetTemp + "C & extruding 60mm...\"",
             "M109 S" + targetTemp,
             "M83",
             "G1 E60 F240",
+            "M400",
             "G92 E0",
             "RESPOND MSG=\"Spool Holder: Feed / purge complete.\""
           ].join("\n");
           await runKlipperCommand(gcode);
         } else if (action === "retract") {
+          pendingAction = {
+            type: "retract",
+            kind: "retract",
+            source: "holder",
+            targetSlot: slot.slot,
+            previousSelectedSlot: slot.slot,
+            startedAt: Date.now(),
+          };
+          actionSlot = slot.slot;
+          render(latestSlots, latestConnected);
           const gcode = [
             "RESPOND MSG=\"Spool Holder: Heating nozzle to " + targetTemp + "C & retracting from extruder...\"",
             "M109 S" + targetTemp,
             "M83",
             "G1 E5 F200",
             "G1 E-85 F600",
+            "M400",
             "G92 E0",
             "M104 S0",
+            "M400",
             "RESPOND MSG=\"Spool Holder: Retracted from extruder!\""
           ].join("\n");
           await runKlipperCommand(gcode);
+          // Warten, bis Klipper (M109 + G1 E-85 + M400) wirklich fertig ist (max. 180s)
+          const waitStart = Date.now();
+          await new Promise(r => setTimeout(r, 1500));
+          while (Date.now() - waitStart < 180000) {
+            try {
+              const st = await queryKlipperObject("idle_timeout&filament_switch_sensor%20filament_sensor");
+              const idle = st && st.result && st.result.status && st.result.status.idle_timeout && st.result.status.idle_timeout.state;
+              const filDet = st && st.result && st.result.status && st.result.status["filament_switch_sensor filament_sensor"] && st.result.status["filament_switch_sensor filament_sensor"].filament_detected;
+              if (idle !== "Printing" && filDet === false) break;
+              if (idle === "Ready" || idle === "Idle") break;
+            } catch (e) {}
+            await new Promise(r => setTimeout(r, 600));
+          }
+          // Erst jetzt den FLY-LLL Plus über den Companion zurückziehen
+          fetch(location.protocol + "//" + location.hostname + ":8088/ext/retract", { method: "POST" }).catch(function () {});
         }
       } catch (error) {
         window.alert("Spool Holder " + action + " failed: " + (error.message || String(error)));
       } finally {
+        cfsIsMoving = false;
+        pendingAction = null;
         actionSlot = "";
+        latestFeedState = 0;
+        latestFeedStateAt = Date.now();
         render(latestSlots, latestConnected);
       }
       return;
@@ -1196,7 +1240,7 @@
     }
     // For CFS slots, slot.rfid holds the material code (e.g. "01001"), set on any
     // manually assigned spool: it does not mean an RFID tag was read.
-    return boxInfoHasRfid(boxInfoForSlot(slot));
+    return false;
   }
 
   function openEditModal(slot) {
@@ -1849,7 +1893,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
     try { saved = JSON.parse(window.localStorage.getItem("k1c_cfs_last_slots") || "[]"); } catch (e) {}
     if (!Array.isArray(saved) || !saved.length) return [];
     return saved.map(function (s) {
-      return Object.assign({}, s, { selected: false, cfs_paused: true });
+      return Object.assign({}, s, { selected: false, cfs_paused: nexuspPaused });
     });
   }
 
@@ -1919,7 +1963,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       try {
         window.localStorage.setItem("k1c_cfs_last_slots", JSON.stringify(liveCfs));
       } catch (e) {}
-    } else if (!connected || nexuspPaused || !hasRealLiveCfs) {
+    } else if (nexuspPaused || !hasRealLiveCfs) {
       const pausedSlots = getPausedCfsFallbackSlots();
       if (pausedSlots.length) {
         const holderOnly = incoming.filter(function (x) { return x && x.is_holder; });
@@ -1949,7 +1993,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       : null;
     let actionLocked = !!pendingAction;
 
-    if (pendingAction) {
+    if (pendingAction && pendingAction.source !== "holder") {
       let completed = false;
       if (pendingAction.kind === "retract") {
         completed = !!previousSlotState && !previousSlotState.selected;
@@ -2091,7 +2135,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
         dot.title = "Loaded";
         item.appendChild(dot);
       }
-      if (slot && slot.cfs_paused) {
+      if (false && slot && slot.cfs_paused) {
         item.style.opacity = "0.42";
         item.style.filter = "grayscale(50%)";
         item.style.pointerEvents = "none";
@@ -2366,13 +2410,25 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
   // CORRECTLY POSITIONED: The CFS-C Live Status Bar (Globally accessible)
   // =========================================================================
   let cfsIsMoving = false;
+  let nexuspPausedUntil = 0;
 
   function pollCfsCStatus() {
+    if (typeof nexuspPaused !== 'undefined' && nexuspPaused) return;
+    if (Date.now() < nexuspPausedUntil) return;
     const urlDb = "/nexusp-api/server/database/item?namespace=color_box&key=box_info";
     const urlKlipper = "/printer/objects/query?idle_timeout";
 
     Promise.all([
-      fetch(urlDb).then(r => r.json()),
+      fetch(urlDb).then(r => {
+        if (!r.ok) {
+          if (r.status === 502 || r.status === 503 || r.status === 504) {
+            nexuspPausedUntil = Date.now() + 60000;
+          }
+          throw new Error("nexusp offline (" + r.status + ")");
+        }
+        nexuspPausedUntil = 0;
+        return r.json();
+      }),
       fetch(urlKlipper).then(r => r.json())
     ])
     .then(([dbData, klipperData]) => {
@@ -2459,7 +2515,9 @@ window.__isCfsNexusActive = async function() {
     if (watcher && Number(watcher.nexusp_paused) === 1) return false;   // nexusp paused: external spool mode
     const lll = st["filament_switch_sensor lll_plus_sensor"];
     if (lll && lll.filament_detected) return false;                     // filament in the FLY-LLL Plus
-    return !!(st.box && String(st.box.state || "").toLowerCase() === "connect");
+    const boxState = String((st.box && st.box.state) || "").toLowerCase();
+    if (!boxState) return true;
+    return boxState === "connect" || boxState === "connected" || boxState === "online";
   } catch (e) {
     return true;
   }
@@ -2505,7 +2563,24 @@ if (!window.__cfsAutoMapPoller) {
               const hType = String((ch && ch.type) || "").trim().toUpperCase();
               const reqType = (types[0] || "").replace(/[^A-Z0-9]/g, "");
               const extNorm = hType.replace(/[^A-Z0-9]/g, "");
-              const isSingleMatch = activeCount <= 1 && (!reqType || !extNorm || extNorm === "EXTERNAL" || reqType.startsWith(extNorm) || extNorm.startsWith(reqType));
+              const parseHex6 = (c) => {
+                const h = String(c || "").replace(/^#/, "").trim().toUpperCase();
+                return /^[0-9A-F]{6}$/.test(h) ? h : "";
+              };
+              const reqCols = Array.isArray(meta.filament_colors)
+                ? meta.filament_colors
+                : (meta.filament_colors ? String(meta.filament_colors).split(/[;,]+/) : []);
+              const reqHex = parseHex6(reqCols[0]);
+              const extHex = parseHex6(ch && ch.color);
+              let colorMatch = true;
+              if (reqHex && extHex) {
+                const dr = parseInt(reqHex.slice(0,2),16) - parseInt(extHex.slice(0,2),16);
+                const dg = parseInt(reqHex.slice(2,4),16) - parseInt(extHex.slice(2,4),16);
+                const db = parseInt(reqHex.slice(4,6),16) - parseInt(extHex.slice(4,6),16);
+                colorMatch = (dr*dr + dg*dg + db*db) <= 3600;
+              }
+              const matMatch = !reqType || !extNorm || extNorm === "EXTERNAL" || reqType.startsWith(extNorm) || extNorm.startsWith(reqType);
+              const isSingleMatch = activeCount <= 1 && matMatch && colorMatch;
               if (isSingleMatch) {
                 window.__cfsAutoMapOpenFor = st.filename;
                 await fetch("/printer/gcode/script", {
@@ -2579,7 +2654,42 @@ if (!window.__cfsAutoMapInitSynced) {
 window.__cfsShouldOpenMap = async function(fn) {
   const mode = localStorage.getItem("cfs_auto_map_mode") || (localStorage.getItem("cfs_auto_map_modal") === "0" ? "mismatch" : "always");
   if (mode === "off") return false;
-  if (typeof window.__isCfsNexusActive === "function" && !(await window.__isCfsNexusActive())) return false;
+  if (typeof window.__isCfsNexusActive === "function" && !(await window.__isCfsNexusActive())) {
+    if (mode !== "mismatch") return true;
+    try {
+      const mr = await fetch("/server/files/metadata?filename=" + encodeURIComponent(fn));
+      const mj = await mr.json();
+      const meta = mj.result || {};
+      const types = meta.filament_type ? String(meta.filament_type).replace(/[\[\]"]/g, "").split(/[;,]+/).map(x => x.trim().toUpperCase()).filter(Boolean) : [];
+      const usedArr = Array.isArray(meta.filament_used_g) ? meta.filament_used_g : [];
+      const activeCount = usedArr.length ? usedArr.filter(g => Number(g) > 0).length : Math.max(types.length, 1);
+      let ch = null; try { ch = JSON.parse(localStorage.getItem("k1c_cfs_holder_cache") || "null"); } catch (e) {}
+      const hType = String((ch && ch.type) || "").trim().toUpperCase();
+      const reqType = (types[0] || "").replace(/[^A-Z0-9]/g, "");
+      const extNorm = hType.replace(/[^A-Z0-9]/g, "");
+      const parseHex6 = (c) => {
+        const h = String(c || "").replace(/^#/, "").trim().toUpperCase();
+        return /^[0-9A-F]{6}$/.test(h) ? h : "";
+      };
+      const reqCols = Array.isArray(meta.filament_colors)
+        ? meta.filament_colors
+        : (meta.filament_colors ? String(meta.filament_colors).split(/[;,]+/) : []);
+      const reqHex = parseHex6(reqCols[0]);
+      const extHex = parseHex6(ch && ch.color);
+      let colorMatch = true;
+      if (reqHex && extHex) {
+        const dr = parseInt(reqHex.slice(0,2),16) - parseInt(extHex.slice(0,2),16);
+        const dg = parseInt(reqHex.slice(2,4),16) - parseInt(extHex.slice(2,4),16);
+        const db = parseInt(reqHex.slice(4,6),16) - parseInt(extHex.slice(4,6),16);
+        colorMatch = (dr*dr + dg*dg + db*db) <= 3600;
+      }
+      const matMatch = !reqType || !extNorm || extNorm === "EXTERNAL" || reqType.startsWith(extNorm) || extNorm.startsWith(reqType);
+      const isSingleMatch = activeCount <= 1 && matMatch && colorMatch;
+      return !isSingleMatch;
+    } catch (e) {
+      return true;
+    }
+  }
   if (mode !== "mismatch") return true;
   try {
     // On a match, the material editor has already sent the BOX_MODIFY_TN mapping to Klipper.

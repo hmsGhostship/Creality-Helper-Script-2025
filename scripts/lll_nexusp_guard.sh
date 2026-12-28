@@ -78,6 +78,7 @@ stop_nexusp_now() {
 boot_check_and_start() {
   rm -f /tmp/lll_boot_decided /tmp/lll_boot_locked
   local i=0
+  local empty_hits=0
   while [ "$i" -lt 60 ]; do
     [ -f /tmp/lll_boot_locked ] && exit 0
     if [ -f /tmp/lll_boot_decided ]; then
@@ -85,7 +86,8 @@ boot_check_and_start() {
       exit 0
     fi
     if query_sensor_true "lll_plus_sensor"; then
-      if is_cfs_slot_loaded; then
+      empty_hits=0
+      if is_cfs_slot_loaded && query_sensor_true "filament_sensor"; then
         touch /tmp/lll_boot_decided
         FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
         exit 0
@@ -94,9 +96,14 @@ boot_check_and_start() {
       exit 0
     fi
     if query_sensor_false "lll_plus_sensor"; then
-      touch /tmp/lll_boot_decided
-      FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
-      exit 0
+      empty_hits=$((empty_hits + 1))
+      if [ "$empty_hits" -ge 15 ]; then
+        touch /tmp/lll_boot_decided
+        FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
+        exit 0
+      fi
+    else
+      empty_hits=0
     fi
     sleep 1; i=$((i + 1))
   done

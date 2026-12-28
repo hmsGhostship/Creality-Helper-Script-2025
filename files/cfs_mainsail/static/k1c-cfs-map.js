@@ -50,20 +50,22 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
 
   let isExtMode = false;
 
-  function getExternalHolderSlot() {
+  function getExternalHolderSlot() { /* EXT_HOLDER_HARDENED_OPT */
     let ch = null;
     try { ch = JSON.parse(localStorage.getItem("k1c_cfs_holder_cache") || "null"); } catch (e) {}
     let mat = String((ch && ch.type) || "").trim().toUpperCase();
     let hex = String((ch && ch.color) || "").replace(/^#/, "").toUpperCase().slice(0, 6);
-    let rem = (ch && Number(ch.rem_g) > 0) ? `${Math.round(Number(ch.rem_g))}g` : "";
-    if (!mat || mat === "NONE" || mat === "-1") {
-      const hEl = document.querySelector(".k1c-cfs-item.is-holder:not(.empty), [data-slot='HOLDER']:not(.empty)");
-      if (hEl) {
-        const tpEl = hEl.querySelector(".k1c-cfs-type");
-        const domMat = String((tpEl && tpEl.textContent) || "").trim().toUpperCase();
-        if (domMat && domMat !== "EMPTY" && domMat !== "---") mat = domMat;
-      }
+    const remNum = ch ? Number(ch.rem_g) : 0;
+    const prevId = ch ? Number(ch.prev_spool_id) : 0;
+    let rem = remNum > 0 ? `${Math.round(remNum)}g` : "";
+    const hEl = document.querySelector(".k1c-cfs-item.is-holder:not(.empty), [data-slot='HOLDER']:not(.empty)");
+    if ((!mat || mat === "NONE" || mat === "-1") && hEl) {
+      const tpEl = hEl.querySelector(".k1c-cfs-type");
+      const domMat = String((tpEl && tpEl.textContent) || "").trim().toUpperCase();
+      if (domMat && domMat !== "EMPTY" && domMat !== "---") mat = domMat;
     }
+    const hasSpool = Boolean(hEl) || prevId > 0 || remNum > 0 || (mat && mat !== "NONE" && mat !== "-1" && mat !== "EXTERNAL");
+    if (!hasSpool) return [];
     if (!mat || mat === "NONE" || mat === "-1") mat = "External";
     if (!/^[0-9A-F]{6}$/.test(hex)) hex = "64748B";
     return [{ id: "EXT", mat, rem, nm: normMat(mat), col: `#${hex}`, nc: hex }];
@@ -106,7 +108,10 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
       out.push({ id, mat, rem, nm: normMat(mat), col: `#${hex}`, nc: hex });
     });
 
-    return out.sort((a, b) => a.id.localeCompare(b.id));
+    out.sort((a, b) => a.id.localeCompare(b.id));
+    const extSlots = getExternalHolderSlot();
+    if (extSlots.length && !out.some((x) => x.id === "EXT")) out.push(extSlots[0]);
+    return out;
   }
 
   let loadedSlotsCache = [];
@@ -185,16 +190,23 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
       return dr*dr + dg*dg + db*db;
     };
     const usedIds = new Set();
+    const isMultiColor = reqs.length > 1;
+    let extAssignedOnce = false; /* EXT_MULTICOLOR_GUARD */
     assigns = reqs.map((r) => {
       const compat = slots.filter((x) => isFamilyCompatible(r.nm, x));
       if (!compat.length) return "";
       const scored = compat.map((x) => {
         const exactMat = x.nm === r.nm ? 0 : 5000;
         const reused = usedIds.has(x.id) ? 200000 : 0;
-        return { id: x.id, score: colDist(r.nc, x.nc) + exactMat + reused };
+        const extPenalty = (x.id === "EXT" && (isMultiColor || extAssignedOnce)) ? 1000000 : 0;
+        return { id: x.id, score: colDist(r.nc, x.nc) + exactMat + reused + extPenalty };
       }).sort((x, y) => x.score - y.score);
       const best = scored.slice(0, 1).pop();
-      if (best) { usedIds.add(best.id); return best.id; }
+      if (best) {
+        usedIds.add(best.id);
+        if (best.id === "EXT") extAssignedOnce = true;
+        return best.id;
+      }
       return "";
     });
     cardsEl.innerHTML = "";
@@ -228,21 +240,30 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
 
       const buildItems = () => {
         ddMenu.innerHTML = "";
+        const extUsedElsewhere = assigns.some((v, i) => i !== idx && v === "EXT");
         const items = [{ id: "", label: "-- Empty --", rem: "", bg: "#1f222b", fg: "#9ca3af", dashed: true }].concat(
           slots.map((x) => {
             const ok = isFamilyCompatible(r.nm, x);
+            const isExtBlocked = x.id === "EXT" && extUsedElsewhere;
+            const labelSuffix = isExtBlocked ? " (bereits belegt)" : (ok ? "" : " (unpassend)");
             return {
               id: x.id,
-              label: ok ? `${x.id} / ${x.mat}` : `${x.id} / ${x.mat} (unpassend)`,
+              label: `${x.id} / ${x.mat}${labelSuffix}`,
               rem: x.rem || "",
               bg: x.col,
               fg: fgFor(x.col),
-              dashed: !ok
+              dashed: !ok || isExtBlocked,
+              disabled: isExtBlocked
             };
           })
         );
         items.forEach((it) => {
           const item = document.createElement("button");
+          if (it.disabled) {
+            item.disabled = true;
+            item.style.opacity = "0.45";
+            item.style.cursor = "not-allowed";
+          }
           item.type = "button";
           const active = it.id === curVal;
           item.style.cssText = `width:100%;padding:7px 8px;border-radius:6px;background:${it.bg};color:${it.fg};font-size:13px;font-weight:700;text-align:center;cursor:pointer;border:${active ? "2px solid #4f7df3" : it.dashed ? "1px dashed #6b7280" : "1px solid rgba(255,255,255,0.2)"};`;
@@ -379,10 +400,17 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
       const toolToTn = (t) => `T${Math.floor(t / 4) + 1}${String.fromCharCode(65 + (t % 4))}`;
       return `BOX_MODIFY_TN ${toolToTn(rq.t)}=T${String(sid).toUpperCase()}`;
     }).filter(Boolean);
-    const tail = fromAutoTrigger ? "_CFS_CONFIRM_MAP" : `SDCARD_PRINT_FILE FILENAME="${fileSel.value}"`;
-    const script = [...cmds, tail].join("\n");
+    /* DIRECT_PRINT_START_FIX */
+    const targetFile = String(fileSel.value || "").trim();
     close();
-    await fetch("/printer/gcode/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ script }) });
+    if (cmds.length) {
+      await fetch("/printer/gcode/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ script: cmds.join("\n") }) });
+    }
+    if (fromAutoTrigger) {
+      await fetch("/printer/gcode/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ script: "_CFS_CONFIRM_MAP" }) });
+    } else if (targetFile) {
+      await fetch("/printer/print/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename: targetFile }) });
+    }
   };
 };
 
