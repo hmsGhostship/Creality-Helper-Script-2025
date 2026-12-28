@@ -62,7 +62,7 @@ Detailed configuration guides, G-code templates, and feature manuals have been o
 
 * **Selective Module Update Manager (Menu 8):** Auto-scans installed addons against the repository, supports updating all pending modules at once (`a`), and preserves personal user configurations (`user_config.cfg`, `material_database.json`, `camera-settings.cfg`).
 * **CFS-C Panel & Map & Print Improvements:** Fixes the every-other-print auto-open skip, persists the *Only on Mismatch* setting, enforces active mapping locks, and locks only slots holding an RFID spool.
-* **External Spool Holder Support (with & without FLY-LLL Plus):** Enables external spool selection without requiring the FLY-LLL Plus sensor, syncs material data reliably to Klipper/`nexusp`, and enforces shared CFS-C print guards.
+* **External Spool Holder Support (with & without FLY-LLL Plus):** Enables external spool selection without requiring the FLY-LLL Plus sensor, syncs material data reliably to Klipper/`nexusp`, and enforces shared CFS-C print guards. Control/sound macros (`_NEXUSP_ON_CFS`, `_NEXUSP_OFF_EXTERNAL_SPOOL`, `_TOGGLE_NEXUSP`, `_NEXUSP_STATUS`, `_LLL_*_SOUND`) are prefixed with `_` to stay hidden in Mainsail/Fluidd by default (still callable via console or "Show hidden macros").
 * **Material Database Editor (OrcaSlicer Sync):** Marks only actually modified or newly added custom filaments as restart-pending instead of flagging all custom entries.
 
 ## Credits & Acknowledgments
