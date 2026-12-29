@@ -88,3 +88,36 @@
   var prevT = window.__k1cI18n.t;
   window.__k1cI18n.t = function(k) { var l = (window.__k1cI18n.lang && window.__k1cI18n.lang()) || "en"; if (l === "en" && document.body && /konsole|maschine/i.test(document.body.innerText || "")) l = "de"; return (SG[l] && SG[l][k] !== undefined) ? SG[l][k] : ((SG.en[k] !== undefined) ? SG.en[k] : prevT(k)); };
 })();
+(function(){
+  if (!window.__k1cI18n) return;
+  var PB = {
+    en: {material_db:"Material DB",loaded_badge:"Loaded",extrude:"Extrude",switch:"Switch",retract:"Retract",purge_settings:"Purge Settings",loading:"Loading",heating:"Heating...",extruding:"Extruding...",retracting:"Retracting...",finishing:"Finishing..."},
+    de: {material_db:"Material-Datenbank",loaded_badge:"Eingelegt",extrude:"Extrudieren",switch:"Wechseln",retract:"Einziehen",purge_settings:"Spül-Einstellungen",loading:"Lädt...",heating:"Heizen...",extruding:"Extrudieren...",retracting:"Einziehen...",finishing:"Abschluss..."},
+    fr: {material_db:"Base de matériaux",loaded_badge:"Chargé",extrude:"Extruder",switch:"Basculer",retract:"Rétracter",purge_settings:"Paramètres de purge",loading:"Chargement",heating:"Chauffe...",extruding:"Extrusion...",retracting:"Rétraction...",finishing:"Finalisation..."},
+    es: {material_db:"Base de materiales",loaded_badge:"Cargado",extrude:"Extruir",switch:"Cambiar",retract:"Retraer",purge_settings:"Ajustes de purga",loading:"Cargando",heating:"Calentando...",extruding:"Extruyendo...",retracting:"Retrayendo...",finishing:"Finalizando..."},
+    it: {material_db:"Database materiali",loaded_badge:"Caricato",extrude:"Estrudi",switch:"Cambia",retract:"Ritrai",purge_settings:"Impostazioni spurgo",loading:"Caricamento",heating:"Riscaldamento...",extruding:"Estrusione...",retracting:"Ritrazione...",finishing:"Completamento..."},
+    nl: {material_db:"Materiaaldatabase",loaded_badge:"Geladen",extrude:"Extruderen",switch:"Wisselen",retract:"Terugtrekken",purge_settings:"Spoelinstellingen",loading:"Laden",heating:"Verwarmen...",extruding:"Extruderen...",retracting:"Terugtrekken...",finishing:"Afronden..."},
+    pl: {material_db:"Baza materiałów",loaded_badge:"Załadowano",extrude:"Ekstruduj",switch:"Przełącz",retract:"Wycofaj",purge_settings:"Ustawienia płukania",loading:"Ładowanie",heating:"Nagrzewanie...",extruding:"Ekstrudowanie...",retracting:"Wycofywanie...",finishing:"Kończenie..."},
+    pt: {material_db:"Banco de materiais",loaded_badge:"Carregado",extrude:"Extrudar",switch:"Trocar",retract:"Retrair",purge_settings:"Config. de purga",loading:"Carregando",heating:"Aquecendo...",extruding:"Extrudando...",retracting:"Retraindo...",finishing:"Finalizando..."},
+    ru: {material_db:"База материалов",loaded_badge:"Загружено",extrude:"Экструзия",switch:"Переключить",retract:"Ретракт",purge_settings:"Настройки продувки",loading:"Загрузка",heating:"Нагрев...",extruding:"Экструзия...",retracting:"Ретракт...",finishing:"Завершение..."},
+    zh: {material_db:"耗材数据库",loaded_badge:"已进料",extrude:"进料",switch:"切换",retract:"退料",purge_settings:"冲刷设置",loading:"加载中",heating:"加热中...",extruding:"进料中...",retracting:"退料中...",finishing:"完成中..."},
+    ja: {material_db:"フィラメントDB",loaded_badge:"ロード済",extrude:"押出",switch:"切替",retract:"引抜",purge_settings:"パージ設定",loading:"読込中",heating:"加熱中...",extruding:"押出中...",retracting:"引抜中...",finishing:"完了処理中..."},
+    ko: {material_db:"필라멘트 DB",loaded_badge:"장착됨",extrude:"압출",switch:"전환",retract:"후퇴",purge_settings:"퍼지 설정",loading:"로딩 중",heating:"가열 중...",extruding:"압출 중...",retracting:"후퇴 중...",finishing:"마무리 중..."},
+    cs: {material_db:"Databáze materiálů",loaded_badge:"Zavedeno",extrude:"Extrudovat",switch:"Přepnout",retract:"Zatáhnout",purge_settings:"Nastavení proplachu",loading:"Načítání",heating:"Nahřívání...",extruding:"Extrudování...",retracting:"Zatahování...",finishing:"Dokončování..."},
+    da: {material_db:"Materialedatabase",loaded_badge:"Indlæst",extrude:"Ekstruder",switch:"Skift",retract:"Træk tilbage",purge_settings:"Udrensningsindstillinger",loading:"Indlæser",heating:"Opvarmer...",extruding:"Ekstruderer...",retracting:"Trækker tilbage...",finishing:"Afslutter..."},
+    hu: {material_db:"Anyagadatbázis",loaded_badge:"Betöltve",extrude:"Extrudálás",switch:"Váltás",retract:"Visszahúzás",purge_settings:"Öblítési beállítások",loading:"Betöltés",heating:"Fűtés...",extruding:"Extrudálás...",retracting:"Visszahúzás...",finishing:"Befejezés..."},
+    nb: {material_db:"Materialdatabase",loaded_badge:"Lastet",extrude:"Ekstruder",switch:"Bytt",retract:"Trekk tilbake",purge_settings:"Spyleinnstillinger",loading:"Laster",heating:"Varmer opp...",extruding:"Ekstruderer...",retracting:"Trekker tilbake...",finishing:"Fullfører..."},
+    sv: {material_db:"Materialdatabas",loaded_badge:"Laddad",extrude:"Extrudera",switch:"Byt",retract:"Dra tillbaka",purge_settings:"Rensningsinställningar",loading:"Laddar",heating:"Värmer...",extruding:"Extruderar...",retracting:"Drar tillbaka...",finishing:"Slutför..."},
+    tr: {material_db:"Malzeme Veritabanı",loaded_badge:"Yüklendi",extrude:"Ekstrüzyon",switch:"Değiştir",retract:"Geri Çek",purge_settings:"Temizleme Ayarları",loading:"Yükleniyor",heating:"Isıtılıyor...",extruding:"Ekstrüzyon...",retracting:"Geri Çekiliyor...",finishing:"Tamamlanıyor..."},
+    uk: {material_db:"База матеріалів",loaded_badge:"Завантажено",extrude:"Екструзія",switch:"Перемкнути",retract:"Ретракт",purge_settings:"Налаштування продувки",loading:"Завантаження",heating:"Нагрів...",extruding:"Екструзія...",retracting:"Ретракт...",finishing:"Завершення..."},
+    ar: {material_db:"قاعدة المواد",loaded_badge:"محمّل",extrude:"بثق",switch:"تبديل",retract:"سحب",purge_settings:"إعدادات التنظيف",loading:"جارٍ التحميل",heating:"جارٍ التسخين...",extruding:"جارٍ البثق...",retracting:"جارٍ السحب...",finishing:"جارٍ الإنهاء..."}
+  };
+  var prevT2 = window.__k1cI18n.t;
+  window.__k1cI18n.t = function(k) {
+    var l = (window.__k1cI18n.lang && window.__k1cI18n.lang()) || "en";
+    if (l === "en" && document.body && /konsole|maschine/i.test(document.body.innerText || "")) l = "de";
+    if (PB[l] && PB[l][k] !== undefined) return PB[l][k];
+    if (PB.en[k] !== undefined) return PB.en[k];
+    return prevT2(k);
+  };
+})();
