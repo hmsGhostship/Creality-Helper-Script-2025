@@ -106,20 +106,32 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
                 if "full_db" in body:
                     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-                    with open(DB_PATH, "w", encoding="utf-8") as f:
+                    tmp = DB_PATH + ".tmp"
+                    with open(tmp, "w", encoding="utf-8") as f:
                         json.dump(
                             body["full_db"], f, separators=(",", ":"), ensure_ascii=False
                         )
+                    os.replace(tmp, DB_PATH)
+                    try:
+                        shutil.chown(DB_PATH, user="creality", group="creality")
+                    except Exception:
+                        pass
 
                 if "cfs_payload" in body:
                     for ap in APP_DB_PATHS:
                         if os.path.exists(ap):
                             if not os.path.exists(ap + ".bak"):
                                 shutil.copy2(ap, ap + ".bak")
-                            with open(ap, "w", encoding="utf-8") as af:
+                            tmp = ap + ".tmp"
+                            with open(tmp, "w", encoding="utf-8") as af:
                                 json.dump(
                                     body["cfs_payload"], af, ensure_ascii=False, indent=2
                                 )
+                            os.replace(tmp, ap)
+                            try:
+                                shutil.chown(ap, user="creality", group="creality")
+                            except Exception:
+                                pass
 
                 if "brand_opts" in body and "mat_ids" in body:
                     for sdb in SQL_DBS:
