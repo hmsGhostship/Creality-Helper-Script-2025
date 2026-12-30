@@ -3371,18 +3371,22 @@ if (!window.__cfsHttpStartInterceptor) {
           spoolmanBtnHtml +
         '</div>';
 
+      var cleanHost = host.replace(/^https?:\/\//i, "").split("/")[0].split(":")[0] || window.location.hostname;
+      var smPort = String(cfg.spoolman_port || "7912").trim() || "7912";
+      var editorUrl = "http://" + cleanHost + ":8088/";
+      var realSmUrl = "http://" + cleanHost + ":" + smPort;
       var edBtn = banner.querySelector("#k1c-sm-btn-editor");
       if (edBtn) {
         edBtn.onclick = function (e) {
           e.stopPropagation();
-          window.open(baseUrl + "/", "_blank");
+          window.open(editorUrl, "_blank");
         };
       }
       var webBtn = banner.querySelector("#k1c-sm-btn-web");
       if (webBtn && isOnline) {
         webBtn.onclick = function (e) {
           e.stopPropagation();
-          window.open(spoolmanUrl, "_blank");
+          window.open(realSmUrl, "_blank");
         };
       }
     } catch (e) {} finally { __smBannerBusy = false; }
