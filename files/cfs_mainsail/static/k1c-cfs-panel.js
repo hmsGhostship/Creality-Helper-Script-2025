@@ -2713,8 +2713,13 @@ if (!window.__cfsAutoMapPoller) {
           }
           return;
         }
-        const onlyOnMismatch = localStorage.getItem("cfs_auto_map_modal") === "0";
-        if (onlyOnMismatch) {
+        const _gm = localStorage.getItem("cfs_auto_map_mode") || (localStorage.getItem("cfs_auto_map_modal") === "0" ? "mismatch" : "always");
+        if (_gm === "off") {
+          window.__cfsAutoMapOpenFor = st.filename;
+          await fetch("/printer/gcode/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ script: "_CFS_CONFIRM_MAP" }) });
+          return;
+        }
+        if (_gm === "mismatch") {
           try {
             const cr = await fetch(window.location.protocol + "//" + window.location.hostname + ":8088/cfs-gate/check?filename=" + encodeURIComponent(st.filename), { cache: "no-store" });
             if (cr.ok) {
@@ -2769,6 +2774,17 @@ if (!window.__cfsAutoMapInitSynced) {
 window.__cfsShouldOpenMap = async function(fn) {
   const mode = localStorage.getItem("cfs_auto_map_mode") || (localStorage.getItem("cfs_auto_map_modal") === "0" ? "mismatch" : "always");
   if (mode === "off") return false;
+  if (typeof window.__isCfsNexusActive !== "function" || (await window.__isCfsNexusActive())) {
+    if (mode !== "mismatch") return true;
+    try {
+      const cr = await fetch(window.location.protocol + "//" + window.location.hostname + ":8088/cfs-gate/check?filename=" + encodeURIComponent(fn), { cache: "no-store" });
+      if (cr.ok) {
+        const cd = await cr.json();
+        if (cd && cd.match === true) return false;
+      }
+    } catch (e) {}
+    return true;
+  }
   if (typeof window.__isCfsNexusActive === "function" && !(await window.__isCfsNexusActive())) {
     if (mode !== "mismatch") return true;
     try {
