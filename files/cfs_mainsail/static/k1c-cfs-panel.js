@@ -1982,6 +1982,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
     };
   }
 
+  window.__k1cForceRender = function () { render(latestSlots.filter(function (x) { return !x.is_holder; }), latestConnected); };
   function render(slots, connected) {
     if (!gridEl) return;
 
@@ -3410,10 +3411,10 @@ setInterval(function(){
       .then(function(d){
         if (d && d.modules && typeof d.modules === "object") {
           var modChanged = (clusterModules.cfs_enabled !== d.modules.cfs_enabled) || (clusterModules.ext_spool_enabled !== d.modules.ext_spool_enabled) || (clusterModules.lll_plus_enabled !== d.modules.lll_plus_enabled) || (clusterModules.spoolman_enabled !== d.modules.spoolman_enabled);
-          clusterModules = Object.assign({}, clusterModules, d.modules);
+          clusterModules = Object.assign({}, clusterModules, d.modules); window.__k1cClusterModules = clusterModules;
           var smB = document.getElementById("k1c-sm-banner");
           if (smB && !modOn(clusterModules.spoolman_enabled)) smB.style.display = "none";
-          if (modChanged && typeof render === "function") render(latestSlots.filter(function(x){ return !x.is_holder; }), latestConnected);
+          if (modChanged && typeof window.__k1cForceRender === "function") window.__k1cForceRender();
         }
         var es = d && d.ext_spool;
         var esRawType = es && es.type ? String(es.type).trim() : "";
