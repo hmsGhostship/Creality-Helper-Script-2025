@@ -2716,7 +2716,7 @@ if (!window.__cfsAutoMapPoller) {
         const onlyOnMismatch = localStorage.getItem("cfs_auto_map_modal") === "0";
         if (onlyOnMismatch) {
           try {
-            const cr = await fetch("/cfs-gate/check?filename=" + encodeURIComponent(st.filename), { cache: "no-store" });
+            const cr = await fetch(window.location.protocol + "//" + window.location.hostname + ":8088/cfs-gate/check?filename=" + encodeURIComponent(st.filename), { cache: "no-store" });
             if (cr.ok) {
               const cd = await cr.json();
               if (cd && cd.match === true) {
