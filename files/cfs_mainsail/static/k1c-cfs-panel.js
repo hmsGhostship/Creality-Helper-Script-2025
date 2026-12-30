@@ -59,6 +59,7 @@
   let latestSlots = [];
   let hasCfsBox = false;
   let clusterModules = { cfs_enabled: true, ext_spool_enabled: true, lll_plus_enabled: true, spoolman_enabled: true };
+  function modOn(v) { return v !== false && v !== "false" && v !== 0 && v !== "0"; }
   let lllSensorInstalled = null;
   let lllFilamentDetected = false;
   let extFilamentDetected = false;
@@ -2083,9 +2084,9 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
         if (bestCfs) selectedSlot = bestCfs.slot;
       }
     }
-    const showCfsGrid = (clusterModules.cfs_enabled !== false) && (hasCfsBox || getPausedCfsFallbackSlots().length > 0);
+    const showCfsGrid = (modOn(clusterModules.cfs_enabled)) && (hasCfsBox || getPausedCfsFallbackSlots().length > 0);
     gridEl.style.display = showCfsGrid ? "" : "none";
-    const showHolder = (clusterModules.ext_spool_enabled !== false);
+    const showHolder = (modOn(clusterModules.ext_spool_enabled));
     const holderWrapEl = document.getElementById("k1c-cfs-holder-wrap");
     if (holderWrapEl) {
       holderWrapEl.innerHTML = "";
@@ -2292,7 +2293,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       const has = function (key, field) {
         return !!st[key] && Object.prototype.hasOwnProperty.call(st[key], field);
       };
-      const hasLll = (clusterModules.lll_plus_enabled !== false) && has("filament_switch_sensor lll_plus_sensor", "filament_detected");
+      const hasLll = (modOn(clusterModules.lll_plus_enabled)) && has("filament_switch_sensor lll_plus_sensor", "filament_detected");
       const lllDet = hasLll ? !!st["filament_switch_sensor lll_plus_sensor"].filament_detected : false;
       const extDet = has("filament_switch_sensor filament_sensor", "filament_detected")
         ? !!st["filament_switch_sensor filament_sensor"].filament_detected
@@ -3411,7 +3412,7 @@ setInterval(function(){
           var modChanged = (clusterModules.cfs_enabled !== d.modules.cfs_enabled) || (clusterModules.ext_spool_enabled !== d.modules.ext_spool_enabled) || (clusterModules.lll_plus_enabled !== d.modules.lll_plus_enabled) || (clusterModules.spoolman_enabled !== d.modules.spoolman_enabled);
           clusterModules = Object.assign({}, clusterModules, d.modules);
           var smB = document.getElementById("k1c-sm-banner");
-          if (smB && clusterModules.spoolman_enabled === false) smB.style.display = "none";
+          if (smB && !modOn(clusterModules.spoolman_enabled)) smB.style.display = "none";
           if (modChanged && typeof render === "function") render(latestSlots.filter(function(x){ return !x.is_holder; }), latestConnected);
         }
         var es = d && d.ext_spool;
