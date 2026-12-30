@@ -2721,7 +2721,7 @@ if (!window.__cfsAutoMapPoller) {
         }
         if (_gm === "mismatch") {
           try {
-            const cr = await fetch(window.location.protocol + "//" + window.location.hostname + ":8088/cfs-gate/check?filename=" + encodeURIComponent(st.filename), { cache: "no-store" });
+            const cr = await fetch("/cfs-gate/check?filename=" + encodeURIComponent(st.filename), { cache: "no-store" });
             if (cr.ok) {
               const cd = await cr.json();
               if (cd && cd.match === true) {
@@ -2777,7 +2777,7 @@ window.__cfsShouldOpenMap = async function(fn) {
   if (typeof window.__isCfsNexusActive !== "function" || (await window.__isCfsNexusActive())) {
     if (mode !== "mismatch") return true;
     try {
-      const cr = await fetch(window.location.protocol + "//" + window.location.hostname + ":8088/cfs-gate/check?filename=" + encodeURIComponent(fn), { cache: "no-store" });
+      const cr = await fetch("/cfs-gate/check?filename=" + encodeURIComponent(fn), { cache: "no-store" });
       if (cr.ok) {
         const cd = await cr.json();
         if (cd && cd.match === true) return false;
