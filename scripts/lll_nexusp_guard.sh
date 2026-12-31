@@ -79,7 +79,8 @@ boot_check_and_start() {
   rm -f /tmp/lll_boot_decided /tmp/lll_boot_locked
   local i=0
   local empty_hits=0
-  while [ "$i" -lt 60 ]; do
+  local clear_sent=0
+  while [ "$i" -lt 45 ]; do
     [ -f /tmp/lll_boot_locked ] && exit 0
     if [ -f /tmp/lll_boot_decided ]; then
       FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
@@ -87,17 +88,30 @@ boot_check_and_start() {
     fi
     if query_sensor_true "lll_plus_sensor"; then
       empty_hits=0
-      if is_cfs_slot_loaded && query_sensor_true "filament_sensor"; then
+      if query_sensor_false "filament_sensor"; then
+        if [ "$clear_sent" -eq 0 ]; then
+          clear_sent=1
+          "$CURL_BIN" -s --max-time 4 -X POST -d "{}" "http://localhost:8088/api/lll_clear_outlet" >/dev/null 2>&1 || true
+        fi
+        # Warte auf Rueckzug hinter PA5 (max. 15s nach clear_outlet)
+        if [ "$clear_sent" -ge 15 ]; then
+          touch /tmp/lll_boot_decided
+          FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
+          exit 0
+        fi
+        clear_sent=$((clear_sent + 1))
+      elif is_cfs_slot_loaded && query_sensor_true "filament_sensor"; then
         touch /tmp/lll_boot_decided
         FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
         exit 0
+      else
+        # DXC-Sensor belegt (externes Filament steckt noch im Hotend) -> kein Rueckzug, Boot-Lock aktiv
+        touch /tmp/lll_boot_locked
+        exit 0
       fi
-      touch /tmp/lll_boot_locked
-      exit 0
-    fi
-    if query_sensor_false "lll_plus_sensor"; then
+    elif query_sensor_false "lll_plus_sensor"; then
       empty_hits=$((empty_hits + 1))
-      if [ "$empty_hits" -ge 15 ]; then
+      if [ "$empty_hits" -ge 6 ] || [ "$clear_sent" -gt 0 ]; then
         touch /tmp/lll_boot_decided
         FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
         exit 0
@@ -107,7 +121,6 @@ boot_check_and_start() {
     fi
     sleep 1; i=$((i + 1))
   done
-  # Fallback nach Timeout: immer starten, sofern nicht explizit gesperrt
   [ -f /tmp/lll_boot_locked ] || FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
 }
 
