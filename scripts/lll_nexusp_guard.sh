@@ -91,7 +91,7 @@ boot_check_and_start() {
       if query_sensor_false "filament_sensor"; then
         if [ "$clear_sent" -eq 0 ]; then
           clear_sent=1
-          "$CURL_BIN" -sf --max-time 5 -X POST -d "{}" "http://localhost:8088/api/lll_cmd" -H "Content-Type: application/json" -d '{"cmd":"ref_scan"}'" >/dev/null 2>&1 || "$CURL_BIN" -sf --max-time 5 -d "cmd=ref_scan" "http://k1c-ext.local" >/dev/null 2>&1 || true
+          "$CURL_BIN" -sf --max-time 5 -X POST -d "{}" "http://localhost:8088/api/lll_cmd" -H "Content-Type: application/json" -d '{"cmd":"clear_outlet"}'" >/dev/null 2>&1 || "$CURL_BIN" -sf --max-time 5 -d "cmd=clear_outlet" "http://k1c-ext.local" >/dev/null 2>&1 || true
         fi
         # Warte auf Rueckzug hinter PA5 (max. 15s nach clear_outlet)
         if [ "$clear_sent" -ge 15 ]; then
