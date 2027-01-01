@@ -7,15 +7,23 @@ CFG_SOURCE="/usr/data/helper-script/files/macros/lll-plus-nexusp-switch.cfg"
 PRINTER_CFG="/usr/data/printer_data/config/printer.cfg"
 CURL_BIN="/usr/data/helper-script/files/fixes/curl"
 [ -x "$CURL_BIN" ] || CURL_BIN="curl"
+ESP_URL="http://192.168.178.196"
 
 is_nexusp_running() { ps -w | grep '/usr/apps/usr/bin/[n]exusp' >/dev/null 2>&1; }
 
 query_sensor_true() {
-  "$CURL_BIN" -s --max-time 2 "http://localhost:7126/printer/objects/query?filament_switch_sensor%20$1" 2>/dev/null | grep -Eq '"filament_detected"[[:space:]]*:[[:space:]]*true'
+  "$CURL_BIN" --max-time 2 "http://localhost:7125/printer/objects/query?filament_switch_sensor%20$1" 2>/dev/null | grep -Eq '"filament_detected"[[:space:]]*:[[:space:]]*true'
 }
 
 query_sensor_false() {
-  "$CURL_BIN" -s --max-time 2 "http://localhost:7126/printer/objects/query?filament_switch_sensor%20$1" 2>/dev/null | grep -Eq '"filament_detected"[[:space:]]*:[[:space:]]*false'
+  "$CURL_BIN" --max-time 2 "http://localhost:7125/printer/objects/query?filament_switch_sensor%20$1" 2>/dev/null | grep -Eq '"filament_detected"[[:space:]]*:[[:space:]]*false'
+}
+
+is_lll_switch1_present() {
+  local resp
+  resp=$("$CURL_BIN" --max-time 2 "${ESP_URL}/lll/status" 2>/dev/null)
+  [ -z "$resp" ] && return 1
+  echo "$resp" | grep -Eq '"present"[[:space:]]*:[[:space:]]*true'
 }
 
 wait_for_cfs_retract_done() {
@@ -26,7 +34,7 @@ wait_for_cfs_retract_done() {
   while [ "$w" -lt 90 ]; do
     if query_sensor_false "filament_sensor"; then
       local db_resp
-      db_resp=$("$CURL_BIN" -s --max-time 2 "http://localhost:7125/server/database/item?namespace=color_box&key=box_info" 2>/dev/null)
+      db_resp=$("$CURL_BIN" --max-time 2 "http://localhost:7125/server/database/item?namespace=color_box&key=box_info" 2>/dev/null)
       if echo "$db_resp" | grep -Eq '"filament"[[:space:]]*:[[:space:]]*("None"|"")'; then
         echo "OK: CFS-C retract verified complete (T1.filament=None, Extruder=Empty)!"
         sleep 1
@@ -41,7 +49,7 @@ wait_for_cfs_retract_done() {
 
 is_cfs_slot_loaded() {
   local db_resp
-  db_resp=$("$CURL_BIN" -s --max-time 2 "http://localhost:7125/server/database/item?namespace=color_box&key=box_info" 2>/dev/null)
+  db_resp=$("$CURL_BIN" --max-time 2 "http://localhost:7125/server/database/item?namespace=color_box&key=box_info" 2>/dev/null)
   echo "$db_resp" | grep -Eq '"filament"[[:space:]]*:[[:space:]]*"[^"]+"' && ! echo "$db_resp" | grep -Eq '"filament"[[:space:]]*:[[:space:]]*("None"|"null"|"")'
 }
 
@@ -54,7 +62,7 @@ start_nexusp_now() {
   if [ "$(id -u)" -eq 0 ]; then FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
   else
     mkdir -p /usr/data/printer_data /usr/data/printer_data/logs /home/creality/run
-    start-stop-daemon -S -q -b -m -p /home/creality/run/nexusp.pid --exec /usr/apps/usr/bin/nexusp -- -d /usr/data/printer_data -c /usr/apps/etc/nexusp/nexusp.conf >/dev/null 2>&1
+    HOME=/root start-stop-daemon -S -q -b -m -p /home/creality/run/nexusp.pid --exec /usr/apps/usr/bin/nexusp -- -d /usr/data/printer_data -c /usr/apps/etc/nexusp/nexusp.conf >/dev/null 2>&1
   fi
   sleep 1
   is_nexusp_running && echo "OK: nexusp backend started (CFS-C mode active)." || echo "ERROR: Failed to start nexusp backend!"
@@ -78,7 +86,6 @@ stop_nexusp_now() {
 boot_check_and_start() {
   rm -f /tmp/lll_boot_decided /tmp/lll_boot_locked
   local i=0
-  local empty_hits=0
   local clear_sent=0
   while [ "$i" -lt 45 ]; do
     [ -f /tmp/lll_boot_locked ] && exit 0
@@ -86,14 +93,19 @@ boot_check_and_start() {
       FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
       exit 0
     fi
+
     if query_sensor_true "lll_plus_sensor"; then
-      empty_hits=0
       if query_sensor_false "filament_sensor"; then
         if [ "$clear_sent" -eq 0 ]; then
-          clear_sent=1
-          "$CURL_BIN" -s --max-time 6 -X POST "http://localhost:8088/api/lll_cmd?cmd=clear_outlet" >/dev/null 2>&1 || true
+          if is_lll_switch1_present; then
+            clear_sent=1
+            "$CURL_BIN" --max-time 6 -X POST "${ESP_URL}/lll/cmd" -d "cmd=clear_outlet" >/dev/null 2>&1 || true
+          else
+            touch /tmp/lll_boot_decided
+            FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
+            exit 0
+          fi
         fi
-        # Warte auf Rueckzug hinter PA5 (max. 15s nach clear_outlet)
         if [ "$clear_sent" -ge 15 ]; then
           touch /tmp/lll_boot_decided
           FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
@@ -105,20 +117,15 @@ boot_check_and_start() {
         FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
         exit 0
       else
-        # DXC-Sensor belegt (externes Filament steckt noch im Hotend) -> kein Rueckzug, Boot-Lock aktiv
         touch /tmp/lll_boot_locked
         exit 0
       fi
     elif query_sensor_false "lll_plus_sensor"; then
-      empty_hits=$((empty_hits + 1))
-      if [ "$empty_hits" -ge 6 ] || [ "$clear_sent" -gt 0 ]; then
-        touch /tmp/lll_boot_decided
-        FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
-        exit 0
-      fi
-    else
-      empty_hits=0
+      touch /tmp/lll_boot_decided
+      FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
+      exit 0
     fi
+
     sleep 1; i=$((i + 1))
   done
   [ -f /tmp/lll_boot_locked ] || FORCE_NEXUSP=1 sh "$NEXUSP_SVC" start >/dev/null 2>&1
