@@ -433,7 +433,7 @@
       return box && typeof box === "object" && box.type === 1;
     });
     const rawHolderMat = (holderBox && Array.isArray(holderBox.materials) && holderBox.materials[0]) ? holderBox.materials[0] : {};
-    const holderMat = (lllSensorInstalled && !lllFilamentDetected && !extFilamentDetected) ? {} : rawHolderMat;
+    const holderMat = rawHolderMat;
     if (holderBox && Array.isArray(holderBox.materials) && holderBox.materials[0] && (!holderMat.type || String(holderMat.type).trim() === "" || String(holderMat.type).trim().toUpperCase() === "NONE")) {
       try { window.localStorage.removeItem("k1c_cfs_holder_cache"); } catch (e) {}
     }
@@ -465,7 +465,7 @@
     const hColor = hHasMat ? normalizeColorHex(holderMat.color || (cachedHolder && cachedHolder.color)) : "";
     const hTemps = coerceTemperatureFields(holderMat);
     const hStaged = !!(cachedHolder && Number(cachedHolder.spool_id) !== 0 && hHasMat);
-    const hPresent = lllSensorInstalled ? lllFilamentDetected : (nexuspPaused && !anyCfsSelected && (extFilamentDetected || hStaged));
+    const hPresent = lllSensorInstalled ? (lllFilamentDetected || hStaged) : (nexuspPaused && !anyCfsSelected && (extFilamentDetected || hStaged));
     const anyCfsSelected = SLOT_LETTERS.some(function (l) {
       const d = defaults[String(boxId) + l] || defaults["1" + l];
       return d && d.selected;
@@ -768,6 +768,30 @@
         } catch (e) {}
         const targetTemp = purgeTemp || Number(slot.temp_max || slot.temp_min || (preset && preset.temp_max) || 240) || 240;
         if (action === "feed") {
+          try {
+            const st0 = await queryKlipperObject("filament_switch_sensor%20filament_sensor");
+            const ext0 = st0 && st0.result && st0.result.status && st0.result.status["filament_switch_sensor filament_sensor"] && st0.result.status["filament_switch_sensor filament_sensor"].filament_detected;
+            if (!ext0) {
+              pendingAction = {
+                type: "feed",
+                kind: "lll_push",
+                source: "holder",
+                targetSlot: slot.slot,
+                previousSelectedSlot: slot.slot,
+                startedAt: Date.now(),
+              };
+              actionSlot = slot.slot;
+              render(latestSlots, latestConnected);
+              await runKlipperCommand('SET_FILAMENT_SENSOR SENSOR=filament_sensor ENABLE=1\nRESPOND MSG="Spool Holder: Pushing filament from FLY-LLL Plus to extruder..."\nRUN_SHELL_COMMAND CMD=lll_push_cmd');
+              const fStart = Date.now();
+              while (Date.now() - fStart < 25000) {
+                await new Promise(r => setTimeout(r, 400));
+                const st1 = await queryKlipperObject("filament_switch_sensor%20filament_sensor");
+                const ext1 = st1 && st1.result && st1.result.status && st1.result.status["filament_switch_sensor filament_sensor"] && st1.result.status["filament_switch_sensor filament_sensor"].filament_detected;
+                if (ext1) break;
+              }
+            }
+          } catch (e) {}
           pendingAction = {
             type: "feed",
             kind: "feed",
@@ -779,16 +803,24 @@
           actionSlot = slot.slot;
           render(latestSlots, latestConnected);
           const gcode = [
-            "RESPOND MSG=\"Spool Holder: Heating nozzle to " + targetTemp + "C & extruding 60mm...\"",
+            "RESPOND MSG=\"Spool Holder: Heating nozzle to " + targetTemp + "C & extruding 85mm...\"",
             "M109 S" + targetTemp,
             "M83",
-            "G1 E60 F240",
+            "G1 E85 F240",
             "M400",
             "G92 E0",
             "RESPOND MSG=\"Spool Holder: Feed / purge complete.\""
           ].join("\n");
           await runKlipperCommand(gcode);
         } else if (action === "retract") {
+          const stRet0 = await queryKlipperObject("filament_switch_sensor%20filament_sensor&filament_switch_sensor%20lll_plus_sensor");
+          const extRet0 = !!(stRet0 && stRet0.result && stRet0.result.status && stRet0.result.status["filament_switch_sensor filament_sensor"] && stRet0.result.status["filament_switch_sensor filament_sensor"].filament_detected);
+          const lllRet0 = !!(stRet0 && stRet0.result && stRet0.result.status && stRet0.result.status["filament_switch_sensor lll_plus_sensor"] && stRet0.result.status["filament_switch_sensor lll_plus_sensor"].filament_detected);
+          if (!extRet0 && !lllRet0) {
+            await runKlipperCommand('RESPOND MSG="Spool Holder: Ejecting parked filament from FLY-LLL Plus..."');
+            await fetch(location.protocol + "//" + location.hostname + ":8088/api/lll_cmd?cmd=retract", { method: "POST" }).catch(function () {});
+            return;
+          }
           pendingAction = {
             type: "retract",
             kind: "retract",
@@ -825,8 +857,27 @@
             } catch (e) {}
             await new Promise(r => setTimeout(r, 600));
           }
-          // Erst jetzt den FLY-LLL Plus über den Companion zurückziehen
-          fetch(location.protocol + "//" + location.hostname + ":8088/ext/retract", { method: "POST" }).catch(function () {});
+          // Erst jetzt den FLY-LLL Plus bis hinter [SW2-LLL-OUT / PD7] zurückziehen und in der Kachel anzeigen
+          pendingAction = {
+            type: "retract",
+            kind: "lll_retract",
+            source: "holder",
+            targetSlot: slot.slot,
+            previousSelectedSlot: slot.slot,
+            startedAt: Date.now(),
+          };
+          actionSlot = slot.slot;
+          render(latestSlots, latestConnected);
+          await runKlipperCommand('RESPOND MSG="Spool Holder: Retracting filament behind [SW2-LLL-OUT / PD7]..."\nRUN_SHELL_COMMAND CMD=lll_clear_outlet_cmd');
+          const rStart = Date.now();
+          while (Date.now() - rStart < 25000) {
+            await new Promise(r => setTimeout(r, 400));
+            try {
+              const stR = await queryKlipperObject("filament_switch_sensor%20lll_plus_sensor");
+              const lllR = stR && stR.result && stR.result.status && stR.result.status["filament_switch_sensor lll_plus_sensor"] && stR.result.status["filament_switch_sensor lll_plus_sensor"].filament_detected;
+              if (lllR === false) break;
+            } catch (e) {}
+          }
         }
       } catch (error) {
         window.alert("Spool Holder " + action + " failed: " + (error.message || String(error)));
@@ -2199,14 +2250,18 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
           if (latestFeedState === 1) phaseKey = "heating";
           else if (latestFeedState === 2) phaseKey = "extruding";
           else if (latestFeedState === 3) phaseKey = "finishing";
+        } else if (pendingAction && pendingAction.kind === "lll_push") {
+          phaseKey = "lll_push";
+        } else if (pendingAction && pendingAction.kind === "lll_retract") {
+          phaseKey = "lll_retract";
         } else if (pendingAction && pendingAction.kind === "retract") {
           phaseKey = "retracting";
         }
         var phaseTxt = _tP(phaseKey);
         if (!phaseTxt || phaseTxt === phaseKey) {
-          phaseTxt = phaseKey === "heating" ? "Heating..." : (phaseKey === "retracting" ? "Retracting..." : (phaseKey === "finishing" ? "Finishing..." : "Extruding..."));
+          phaseTxt = phaseKey === "lll_push" ? "LLL Feeding..." : (phaseKey === "lll_retract" ? "LLL Retracting..." : (phaseKey === "heating" ? "Heating..." : (phaseKey === "retracting" ? "Retracting..." : (phaseKey === "finishing" ? "Finishing..." : "Extruding..."))));
         }
-        var phaseColor = phaseKey === "heating" ? "#fb923c" : (phaseKey === "retracting" ? "#c084fc" : (phaseKey === "finishing" ? "#2dd4bf" : "#60a5fa"));
+        var phaseColor = phaseKey === "lll_push" ? "#22d3ee" : (phaseKey === "lll_retract" ? "#f472b6" : (phaseKey === "heating" ? "#fb923c" : (phaseKey === "retracting" ? "#c084fc" : (phaseKey === "finishing" ? "#2dd4bf" : "#60a5fa"))));
         spinner.style.background = phaseColor;
         spinner.style.boxShadow = "0 0 8px " + phaseColor;
         item.style.boxShadow = "inset 0 0 0 1.5px " + phaseColor + "99";
@@ -2247,10 +2302,10 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
     const holderSlotData = latestSlots.find(function (s) { return s.is_holder; });
     const holderInHead = !!(holderSlotData && holderSlotData.selected);
     const holderCanFeed = lllSensorInstalled
-      ? !!(isHolderSelected && lllFilamentDetected && !activeLoadedCfsSlot)
+      ? !!(isHolderSelected && (isPresent || lllFilamentDetected) && !activeLoadedCfsSlot)
       : !!(isHolderSelected && nexuspPaused && !activeLoadedCfsSlot);
     const holderCanRetract = lllSensorInstalled
-      ? !!(isHolderSelected && (extFilamentDetected || lllFilamentDetected) && !activeLoadedCfsSlot)
+      ? !!(isHolderSelected && (isPresent || extFilamentDetected || lllFilamentDetected) && !activeLoadedCfsSlot)
       : !!(isHolderSelected && extFilamentDetected && holderInHead);
     const holderReady = holderCanRetract;
     // A CFS-C retract with an external filament in the head ends in FR0122
@@ -2325,7 +2380,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
         extFilamentDetected = extDet;
         nexuspPaused = nPaused;
         activeLoadedCfsSlot = detectedCfsSlot;
-        if (!lllDet && !extDet) {
+        if (!lllDet && !extDet && !(window.localStorage.getItem("k1c_cfs_holder_cache") || "").includes("spool_id")) {
           try { window.localStorage.removeItem("k1c_cfs_holder_cache"); } catch (e) {}
         }
         if (wasPaused && !nexuspPaused && selectedSlot === "HOLDER") {
@@ -2342,7 +2397,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
         latestSlots = baseList.map(function (item) {
           if (!item.is_holder) return item;
           const anyCfs = baseList.some(function (x) { return !x.is_holder && x.selected; });
-          const hPresent = lllSensorInstalled ? lllFilamentDetected : (nexuspPaused && !anyCfs && extFilamentDetected);
+          const hPresent = lllSensorInstalled ? (lllFilamentDetected || cType !== "") : (nexuspPaused && !anyCfs && (extFilamentDetected || cType !== ""));
           const hLoaded = lllSensorInstalled
             ? !!(lllFilamentDetected && extFilamentDetected && !anyCfs && !activeLoadedCfsSlot)
             : !!(nexuspPaused && !anyCfs && !activeLoadedCfsSlot && extFilamentDetected);
@@ -3447,7 +3502,7 @@ setInterval(function(){
             esBaseType = mEs[1];
           }
         }
-        var nextStr = (es && Number(es.spool_id) !== 0 && esBaseType)
+        var nextStr = (es && (Number(es.spool_id) !== 0 || es.brand) && esBaseType)
           ? JSON.stringify({ spool_id: Number(es.spool_id), vendor: es.brand || "", type: esBaseType, name: esName, color: es.color || "", rem_g: Number(es.rem_g || 0) })
           : "";
         var curStr = window.localStorage.getItem("k1c_cfs_holder_cache") || "";
