@@ -394,7 +394,8 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
       const m = String(id || "").match(/^(\d+)([A-D])$/i);
       return m ? (parseInt(m.slice(1,2).join(""), 10) - 1) * 4 + (m.slice(2,3).join("").toUpperCase().charCodeAt(0) - 65) : 0;
     };
-    const cmds = isExtMode ? [] : reqs.map((rq, i) => {
+    const usesExtHolder = isExtMode || assigns.some((a) => String(a || "").toUpperCase() === "EXT");
+    const cmds = usesExtHolder ? ["SET_GCODE_VARIABLE MACRO=_CFS_EXT_PRINT VARIABLE=active VALUE=1"] : reqs.map((rq, i) => {
       const sid = assigns.slice(i, i + 1).join("");
       if (!sid || sid.toUpperCase() === "EXT") return "";
       const toolToTn = (t) => `T${Math.floor(t / 4) + 1}${String.fromCharCode(65 + (t % 4))}`;

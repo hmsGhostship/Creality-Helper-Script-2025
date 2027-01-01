@@ -882,6 +882,7 @@
       } catch (error) {
         window.alert("Spool Holder " + action + " failed: " + (error.message || String(error)));
       } finally {
+        selectedSlot = slot.slot;
         cfsIsMoving = false;
         pendingAction = null;
         actionSlot = "";
@@ -2129,7 +2130,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       if (nexuspPaused) {
         const holderItem = latestSlots.find(function (x) { return x.is_holder; });
         if (holderItem) selectedSlot = holderItem.slot;
-      } else if (selectedSlot === "HOLDER" || !latestSlots.some(function (x) { return x.slot === selectedSlot && x.present; })) {
+      } else if (selectedSlot === "HOLDER" || (selectedSlot !== "EXT" && !latestSlots.some(function (x) { return x.slot === selectedSlot && x.present; }))) {
         const bestCfs = latestSlots.find(function (x) { return !x.is_holder && x.selected && x.present; })
           || latestSlots.find(function (x) { return !x.is_holder && x.present; })
           || latestSlots.find(function (x) { return !x.is_holder; });
@@ -2237,7 +2238,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
       item.appendChild(main);
       const slotIsPending = actionLocked && !!pendingAction && (
         pendingAction.targetSlot === slot.slot ||
-        pendingAction.previousSelectedSlot === slot.slot
+        (pendingAction.source !== "holder" && pendingAction.previousSelectedSlot === slot.slot)
       );
       if (slotIsPending) {
         const spinner = document.createElement("div");
@@ -2380,7 +2381,7 @@ var SVG_L={de:["Frequenz (Hz)","Resonanzspektrum"],fr:["Fréquence (Hz)","Spectr
         extFilamentDetected = extDet;
         nexuspPaused = nPaused;
         activeLoadedCfsSlot = detectedCfsSlot;
-        if (!lllDet && !extDet && !(window.localStorage.getItem("k1c_cfs_holder_cache") || "").includes("spool_id")) {
+        if (!lllDet && !extDet && !(window.localStorage.getItem("k1c_cfs_holder_cache") || "").includes('"type"')) {
           try { window.localStorage.removeItem("k1c_cfs_holder_cache"); } catch (e) {}
         }
         if (wasPaused && !nexuspPaused && selectedSlot === "HOLDER") {
