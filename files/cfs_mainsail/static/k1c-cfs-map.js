@@ -427,6 +427,43 @@ window.openMapAndPrintModal = async function(prefillPath = "", fromAutoTrigger =
       const d = await r.json();
       if (d && d.filename) {
         await fetch("/cfs-gate/clear", { method: "POST" });
+        const gm = localStorage.getItem("cfs_auto_map_mode") || (localStorage.getItem("cfs_auto_map_modal") === "0" ? "mismatch" : "always");
+        if (gm === "mismatch") {
+          try {
+            let ch = null; try { ch = JSON.parse(localStorage.getItem("k1c_cfs_holder_cache") || "null"); } catch (e) {}
+            const hType = String((ch && ch.type) || "").trim().toUpperCase();
+            if (hType && hType !== "NONE" && hType !== "-1" && hType !== "EMPTY") {
+              const mr = await fetch("/server/files/metadata?filename=" + encodeURIComponent(d.filename));
+              const mj = await mr.json();
+              const meta = mj.result || {};
+              const types = meta.filament_type ? String(meta.filament_type).replace(/[\[\]"]/g, "").split(/[;,]+/).map(x => x.trim().toUpperCase()).filter(Boolean) : [];
+              const usedArr = Array.isArray(meta.filament_used_g) ? meta.filament_used_g : [];
+              const activeCount = usedArr.length ? usedArr.filter(g => Number(g) > 0).length : Math.max(types.length, 1);
+              const reqType = (types[0] || "").replace(/[^A-Z0-9]/g, "");
+              const extNorm = hType.replace(/[^A-Z0-9]/g, "");
+              const parseHex6 = (c) => {
+                const h = String(c || "").replace(/^#/, "").trim().toUpperCase();
+                return /^[0-9A-F]{6}$/.test(h) ? h : "";
+              };
+              const reqCols = Array.isArray(meta.filament_colors) ? meta.filament_colors : (meta.filament_colors ? String(meta.filament_colors).split(/[;,]+/) : []);
+              const reqHex = parseHex6(reqCols[0]);
+              const extHex = parseHex6(ch && ch.color);
+              let colorMatch = true;
+              if (reqHex && extHex) {
+                const dr = parseInt(reqHex.slice(0,2),16) - parseInt(extHex.slice(0,2),16);
+                const dg = parseInt(reqHex.slice(2,4),16) - parseInt(extHex.slice(2,4),16);
+                const db = parseInt(reqHex.slice(4,6),16) - parseInt(extHex.slice(4,6),16);
+                colorMatch = (dr*dr + dg*dg + db*db) <= 3600;
+              }
+              const matMatch = !reqType || !extNorm || extNorm === "EXTERNAL" || reqType.startsWith(extNorm) || extNorm.startsWith(reqType);
+              if (activeCount <= 1 && matMatch && colorMatch) {
+                await fetch("/printer/gcode/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ script: "SET_GCODE_VARIABLE MACRO=_CFS_EXT_PRINT VARIABLE=active VALUE=1" }) });
+                await fetch("/printer/print/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename: d.filename }) });
+                return;
+              }
+            }
+          } catch (e) {}
+        }
         if (typeof window.openMapAndPrintModal === "function") {
           window.openMapAndPrintModal(d.filename, false);
         }

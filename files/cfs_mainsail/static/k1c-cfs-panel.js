@@ -2757,7 +2757,7 @@ if (!window.__cfsAutoMapPoller) {
                 await fetch("/printer/gcode/script", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ script: "_CFS_CONFIRM_MAP" })
+                  body: JSON.stringify({ script: "SET_GCODE_VARIABLE MACRO=_CFS_EXT_PRINT VARIABLE=active VALUE=1\n_CFS_CONFIRM_MAP" })
                 });
                 return;
               }
@@ -2786,6 +2786,43 @@ if (!window.__cfsAutoMapPoller) {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ script: "SAVE_VARIABLE VARIABLE=cfs_auto_map VALUE=0\n_CFS_CONFIRM_MAP" })
+                });
+                return;
+              }
+            }
+            // Kein CFS-C Treffer -> pruefe geparkten Spool Holder (1-farbiges Matching)
+            let ch = null; try { ch = JSON.parse(localStorage.getItem("k1c_cfs_holder_cache") || "null"); } catch (e) {}
+            const hType = String((ch && ch.type) || "").trim().toUpperCase();
+            if (hType && hType !== "NONE" && hType !== "-1" && hType !== "EMPTY") {
+              const mr = await fetch("/server/files/metadata?filename=" + encodeURIComponent(st.filename));
+              const mj = await mr.json();
+              const meta = mj.result || {};
+              const types = meta.filament_type ? String(meta.filament_type).replace(/[\[\]"]/g, "").split(/[;,]+/).map(x => x.trim().toUpperCase()).filter(Boolean) : [];
+              const usedArr = Array.isArray(meta.filament_used_g) ? meta.filament_used_g : [];
+              const activeCount = usedArr.length ? usedArr.filter(g => Number(g) > 0).length : Math.max(types.length, 1);
+              const reqType = (types[0] || "").replace(/[^A-Z0-9]/g, "");
+              const extNorm = hType.replace(/[^A-Z0-9]/g, "");
+              const parseHex6 = (c) => {
+                const h = String(c || "").replace(/^#/, "").trim().toUpperCase();
+                return /^[0-9A-F]{6}$/.test(h) ? h : "";
+              };
+              const reqCols = Array.isArray(meta.filament_colors) ? meta.filament_colors : (meta.filament_colors ? String(meta.filament_colors).split(/[;,]+/) : []);
+              const reqHex = parseHex6(reqCols[0]);
+              const extHex = parseHex6(ch && ch.color);
+              let colorMatch = true;
+              if (reqHex && extHex) {
+                const dr = parseInt(reqHex.slice(0,2),16) - parseInt(extHex.slice(0,2),16);
+                const dg = parseInt(reqHex.slice(2,4),16) - parseInt(extHex.slice(2,4),16);
+                const db = parseInt(reqHex.slice(4,6),16) - parseInt(extHex.slice(4,6),16);
+                colorMatch = (dr*dr + dg*dg + db*db) <= 3600;
+              }
+              const matMatch = !reqType || !extNorm || extNorm === "EXTERNAL" || reqType.startsWith(extNorm) || extNorm.startsWith(reqType);
+              if (activeCount <= 1 && matMatch && colorMatch) {
+                window.__cfsAutoMapOpenFor = st.filename;
+                await fetch("/printer/gcode/script", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ script: "SET_GCODE_VARIABLE MACRO=_CFS_EXT_PRINT VARIABLE=active VALUE=1\n_CFS_CONFIRM_MAP" })
                 });
                 return;
               }
@@ -2837,6 +2874,56 @@ window.__cfsShouldOpenMap = async function(fn) {
       if (cr.ok) {
         const cd = await cr.json();
         if (cd && cd.match === true) return false;
+      }
+      // Kein CFS-C Treffer -> pruefe geparkten Spool Holder (Cache + Live /api/ext_spool)
+      let ch = null; try { ch = JSON.parse(localStorage.getItem("k1c_cfs_holder_cache") || "null"); } catch (e) {}
+      if (!ch || !ch.type || String(ch.type).toUpperCase() === "EMPTY") {
+        const er = await fetch("/api/ext_spool", { cache: "no-store" }).catch(() => null);
+        if (er && er.ok) {
+          const ed = await er.json();
+          const es = ed && ed.ext_spool;
+          if (es && es.type) ch = { type: es.type || "", color: es.color || "" };
+        }
+      }
+      const hType = String((ch && ch.type) || "").trim().toUpperCase();
+      if (hType && hType !== "NONE" && hType !== "-1" && hType !== "EMPTY") {
+        const [mr, gr] = await Promise.all([
+          fetch("/server/files/metadata?filename=" + encodeURIComponent(fn), { cache: "no-store" }),
+          fetch("/server/files/gcodes/" + fn.split("/").map(encodeURIComponent).join("/"), { headers: { Range: "bytes=0-1024" }, cache: "no-store" })
+        ]);
+        const meta = ((await mr.json()).result) || {};
+        const gtxt = await gr.text();
+        const mFil = gtxt.match(/^;\s*filament:\s*([0-9,\s]+)/m);
+        const activeIds = mFil ? mFil.slice(1, 2).join("").split(",").map(x => x.trim()).filter(Boolean) : [];
+        const activeCount = activeIds.length ? activeIds.length : 1;
+        const firstIdx = activeIds.length && Number(activeIds.slice(0, 1).join("")) > 0 ? Number(activeIds.slice(0, 1).join("")) - 1 : 0;
+        const types = meta.filament_type ? String(meta.filament_type).replace(/[\[\]"]/g, "").split(/[;,]+/).map(x => x.trim().toUpperCase()).filter(Boolean) : [];
+        const reqType = (types[firstIdx] || types[0] || "").replace(/[^A-Z0-9]/g, "");
+        const extNorm = hType.replace(/[^A-Z0-9]/g, "");
+        const parseHex6 = (c) => {
+          const h = String(c || "").replace(/^#/, "").trim().toUpperCase();
+          return /^[0-9A-F]{6}$/.test(h) ? h : "";
+        };
+        const rawColorStr = meta.filament_color || meta.filament_colors || "";
+        const reqCols = Array.isArray(rawColorStr) ? rawColorStr : String(rawColorStr).split(/[;,]+/);
+        const reqHex = parseHex6(reqCols[firstIdx] || reqCols[0]);
+        const extHex = parseHex6(ch && ch.color);
+        let colorMatch = true;
+        if (reqHex && extHex) {
+          const dr = parseInt(reqHex.slice(0,2),16) - parseInt(extHex.slice(0,2),16);
+          const dg = parseInt(reqHex.slice(2,4),16) - parseInt(extHex.slice(2,4),16);
+          const db = parseInt(reqHex.slice(4,6),16) - parseInt(extHex.slice(4,6),16);
+          colorMatch = (dr*dr + dg*dg + db*db) <= 3600;
+        }
+        const matMatch = !reqType || !extNorm || extNorm === "EXTERNAL" || reqType.startsWith(extNorm) || extNorm.startsWith(reqType);
+        if (activeCount <= 1 && matMatch && colorMatch) {
+          await fetch("/printer/gcode/script", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ script: "SET_GCODE_VARIABLE MACRO=_CFS_EXT_PRINT VARIABLE=active VALUE=1" })
+          });
+          return false;
+        }
       }
     } catch (e) {}
     return true;
@@ -2908,7 +2995,59 @@ window.__cfsShouldOpenMap = async function(fn) {
     const r = await fetch(gateBase + "/cfs-gate/check?filename=" + encodeURIComponent(fn), { cache: "no-store" });
     if (r.ok) {
       const d = await r.json();
-      return !(d && d.match === true);
+      if (d && d.match === true) return false;
+    }
+    // Kein CFS-C Treffer -> pruefe geparkten Spool Holder (Cache + Live /api/ext_spool Fallback)
+    let ch = null; try { ch = JSON.parse(localStorage.getItem("k1c_cfs_holder_cache") || "null"); } catch (e) {}
+    if (!ch || !ch.type || String(ch.type).toUpperCase() === "EMPTY") {
+      try {
+        const er = await fetch(gateBase + "/api/ext_spool", { cache: "no-store" });
+        if (er.ok) {
+          const ed = await er.json();
+          const es = ed && ed.ext_spool;
+          if (es && es.type) ch = { type: es.type || "", color: es.color || "" };
+        }
+      } catch (e) {}
+    }
+    const hType = String((ch && ch.type) || "").trim().toUpperCase();
+    if (hType && hType !== "NONE" && hType !== "-1" && hType !== "EMPTY") {
+      const [mr, gr] = await Promise.all([
+        fetch("/server/files/metadata?filename=" + encodeURIComponent(fn), { cache: "no-store" }),
+        fetch("/server/files/gcodes/" + fn.split("/").map(encodeURIComponent).join("/"), { headers: { Range: "bytes=0-1024" }, cache: "no-store" })
+      ]);
+      const meta = ((await mr.json()).result) || {};
+      const gtxt = await gr.text();
+      const mFil = gtxt.match(/^;\s*filament:\s*([0-9,\s]+)/m);
+      const activeIds = mFil ? mFil.slice(1, 2).join("").split(",").map(x => x.trim()).filter(Boolean) : [];
+      const activeCount = activeIds.length ? activeIds.length : 1;
+      const firstIdx = activeIds.length && Number(activeIds.slice(0, 1).join("")) > 0 ? Number(activeIds.slice(0, 1).join("")) - 1 : 0;
+      const types = meta.filament_type ? String(meta.filament_type).replace(/[\[\]"]/g, "").split(/[;,]+/).map(x => x.trim().toUpperCase()).filter(Boolean) : [];
+      const reqType = (types[firstIdx] || types[0] || "").replace(/[^A-Z0-9]/g, "");
+      const extNorm = hType.replace(/[^A-Z0-9]/g, "");
+      const parseHex6 = (c) => {
+        const h = String(c || "").replace(/^#/, "").trim().toUpperCase();
+        return /^[0-9A-F]{6}$/.test(h) ? h : "";
+      };
+      const rawColorStr = meta.filament_color || meta.filament_colors || "";
+      const reqCols = Array.isArray(rawColorStr) ? rawColorStr : String(rawColorStr).split(/[;,]+/);
+      const reqHex = parseHex6(reqCols[firstIdx] || reqCols[0]);
+      const extHex = parseHex6(ch && ch.color);
+      let colorMatch = true;
+      if (reqHex && extHex) {
+        const dr = parseInt(reqHex.slice(0,2),16) - parseInt(extHex.slice(0,2),16);
+        const dg = parseInt(reqHex.slice(2,4),16) - parseInt(extHex.slice(2,4),16);
+        const db = parseInt(reqHex.slice(4,6),16) - parseInt(extHex.slice(4,6),16);
+        colorMatch = (dr*dr + dg*dg + db*db) <= 3600;
+      }
+      const matMatch = !reqType || !extNorm || extNorm === "EXTERNAL" || reqType.startsWith(extNorm) || extNorm.startsWith(reqType);
+      if (activeCount <= 1 && matMatch && colorMatch) {
+        await fetch("/printer/gcode/script", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ script: "SET_GCODE_VARIABLE MACRO=_CFS_EXT_PRINT VARIABLE=active VALUE=1" })
+        });
+        return false;
+      }
     }
   } catch (e) {}
   return true;
